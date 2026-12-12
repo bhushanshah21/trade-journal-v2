@@ -48,8 +48,14 @@ Make a new key pair in Langfuse (Settings > API Keys) and don't reuse one that w
    - `LANGFUSE_SECRET_KEY`: the secret key (`sk-lf-...`)
    - `LANGFUSE_BASE_URL`: `https://us.cloud.langfuse.com`
 
-   That file is gitignored. Claude Code passes its `env` values to the hook. (Setting the same three as Windows user environment variables also works.)
-3. **Check.** `python tools/agent-metrics/agentlog.py check-langfuse` says whether the keys are found and accepted. It sends nothing.
+   That file is gitignored. The metrics script reads the keys from the environment first and then from this file, so it works the same in a plain terminal and inside Claude Code. (Claude Code also passes the file's `env` values to the hooks it runs; if Claude Code was already open when you saved the file, restart it.) Setting the same three as Windows user environment variables also works; open a new terminal afterwards.
+3. **Check.** From the repo folder, in any terminal:
+   ```
+   python tools/agent-metrics/agentlog.py check-langfuse
+   ```
+   It says, for each key, whether it was found and where (environment or `.claude/settings.local.json`), then whether Langfuse accepts the keys. It sends no data. Inside Claude Code you can run the same thing as `!python tools/agent-metrics/agentlog.py check-langfuse`.
+
+   If it says a key is "not set", the file is missing, in the wrong folder (it must be `.claude/settings.local.json` inside the repo, not in your home folder), or isn't valid JSON; the output says which. If it says the key "still holds the example placeholder", replace the `pk-lf-...` and `sk-lf-...` example values with your real keys.
 
 ### GitHub (lead time on merge)
 
@@ -71,5 +77,5 @@ A cloud session has neither your plugin nor your local settings file, so it send
 ## If nothing shows up
 
 - No line in `metrics/agent-runs.jsonl` after an agent run: check `.claude/state/agentlog-errors.log`, and that `python3` or `python` runs in Git Bash.
-- Lines but nothing in Langfuse: run `check-langfuse`; a 401 means wrong keys, and a wrong region gives 401 too (US keys need the `us.` URL).
+- Lines but nothing in Langfuse: run `check-langfuse` (step 3 above); "not set" or "placeholder" means the keys aren't being read, and a 401 means wrong keys or the wrong region (US keys need the `us.` URL).
 - Plugin traces missing: see `~/.claude/state/langfuse_hook.log`.
