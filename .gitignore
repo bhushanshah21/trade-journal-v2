@@ -1,0 +1,26 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.vscode/
+*.swp
+TestResults/
+coverage*/
+*.DotSettings.user
+appsettings.Development.local.json
+.env
+.env.*
+!.env.example
+
+# Claude Code: local settings hold your Langfuse keys; state is scratch
+.claude/settings.local.json
+.claude/state/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
