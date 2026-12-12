@@ -25,8 +25,10 @@ Usage:
   agentlog.py report [--feature <slug>]
   agentlog.py check-langfuse             # checks the keys and sends one small test trace
 
-Keys are read from the environment only (LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY,
-LANGFUSE_BASE_URL). Never put them in a committed file.
+Keys (LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL) are read from the
+environment first, then from the env block of the gitignored .claude/settings.local.json, so
+the script works the same inside Claude Code and from a plain terminal. Never put them in a
+committed file.
 """
 from __future__ import annotations
 
@@ -401,14 +403,51 @@ def _auto_intervention(run: dict, all_runs: list[dict], records: list[dict]) -> 
 
 # ---------------------------------------------------------------- Langfuse
 
+LANGFUSE_KEYS = ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL")
+
+
+def local_settings_path() -> Path:
+    return repo_root() / ".claude" / "settings.local.json"
+
+
+def local_settings_env() -> tuple[dict, str | None]:
+    """The env block of the gitignored .claude/settings.local.json, so the script also works
+    from a plain terminal, where Claude Code has not put those values in the environment."""
+    path = local_settings_path()
+    if not path.exists():
+        return {}, None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {}, f"{path} could not be read as JSON ({exc.__class__.__name__}: {exc})"
+    env = data.get("env") if isinstance(data, dict) else None
+    if not isinstance(env, dict):
+        return {}, f'{path} has no "env" block'
+    return {k: str(v) for k, v in env.items() if k in LANGFUSE_KEYS and v}, None
+
+
+def resolve_langfuse_values() -> tuple[dict, dict, str | None]:
+    """Values for each Langfuse key and where each came from: the environment first,
+    then .claude/settings.local.json."""
+    file_env, file_error = local_settings_env()
+    values, sources = {}, {}
+    for key in LANGFUSE_KEYS:
+        if os.environ.get(key, "").strip():
+            values[key], sources[key] = os.environ[key].strip(), "environment"
+        elif file_env.get(key, "").strip():
+            values[key], sources[key] = file_env[key].strip(), ".claude/settings.local.json"
+    return values, sources, file_error
+
+
 def langfuse_config() -> tuple[str, str, str] | None:
     if os.environ.get("TJ_LANGFUSE", "").lower() in ("0", "false", "off"):
         return None
-    pk = os.environ.get("LANGFUSE_PUBLIC_KEY", "").strip()
-    sk = os.environ.get("LANGFUSE_SECRET_KEY", "").strip()
-    if not pk or not sk:
+    values, _, _ = resolve_langfuse_values()
+    pk = values.get("LANGFUSE_PUBLIC_KEY", "")
+    sk = values.get("LANGFUSE_SECRET_KEY", "")
+    if not pk or not sk or "..." in pk or "..." in sk:
         return None
-    base = (os.environ.get("LANGFUSE_BASE_URL") or os.environ.get("LANGFUSE_HOST") or DEFAULT_BASE_URL).rstrip("/")
+    base = (values.get("LANGFUSE_BASE_URL") or os.environ.get("LANGFUSE_HOST") or DEFAULT_BASE_URL).rstrip("/")
     return pk, sk, base
 
 
@@ -660,10 +699,25 @@ def report(feature_filter: str | None, use_gh: bool) -> str:
 
 
 def check_langfuse() -> str:
+    values, sources, file_error = resolve_langfuse_values()
+    lines = []
+    for key in LANGFUSE_KEYS:
+        if key in values:
+            lines.append(f"  {key}: found in {sources[key]}")
+        else:
+            default = f" (using default {DEFAULT_BASE_URL})" if key == "LANGFUSE_BASE_URL" else ""
+            lines.append(f"  {key}: not set{default}")
+    if file_error:
+        lines.append(f"  Note: {file_error}")
+    elif not local_settings_path().exists():
+        lines.append(f"  Note: {local_settings_path()} does not exist")
     cfg = langfuse_config()
     if not cfg:
-        return ("Langfuse keys not found in this environment. Set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY "
-                "(see docs/observability.md). Runs are still written to metrics/agent-runs.jsonl.")
+        placeholder = any("..." in values.get(k, "") for k in LANGFUSE_KEYS[:2])
+        why = "still holds the example placeholder" if placeholder else "is missing"
+        return ("\n".join(lines) + f"\nLangfuse is off: a public or secret key {why}. Put both in the env block of "
+                ".claude/settings.local.json (see docs/observability.md). Runs are still written to "
+                "metrics/agent-runs.jsonl.")
     pk, sk, base = cfg
     token = base64.b64encode(f"{pk}:{sk}".encode()).decode()
     req = urllib.request.Request(f"{base}/api/public/projects", headers={"Authorization": f"Basic {token}"})
@@ -671,17 +725,19 @@ def check_langfuse() -> str:
         with urllib.request.urlopen(req, timeout=8) as resp:
             auth = f"keys accepted (HTTP {resp.status})"
     except urllib.error.HTTPError as exc:
-        return f"Langfuse at {base} answered HTTP {exc.code}; check the keys and LANGFUSE_BASE_URL region."
+        return "\n".join(lines) + (f"\nLangfuse at {base} answered HTTP {exc.code}; check the keys and that "
+                                   "LANGFUSE_BASE_URL is your region.")
     except (urllib.error.URLError, OSError) as exc:
-        return f"Could not reach {base}: {exc}"
+        return "\n".join(lines) + f"\nCould not reach {base}: {exc}"
     ts = now_iso()
     trace_id, span_id, _ = ids_for(f"check:{ts}")
     status = send_trace([_span(trace_id, span_id, "agentlog check", ts, ts,
                                {"langfuse.trace.name": "agentlog check", "langfuse.session.id": "agentlog-check",
                                 "langfuse.trace.tags": ["agentlog-check"]})], [])
     if status != "sent":
-        return f"Langfuse at {base}: {auth}, but sending a test trace {status}. See .claude/state/agentlog-errors.log."
-    return f"Langfuse at {base}: {auth}; test trace sent (session 'agentlog-check')."
+        return "\n".join(lines) + (f"\nLangfuse at {base}: {auth}, but sending a test trace {status}. "
+                                   "See .claude/state/agentlog-errors.log.")
+    return "\n".join(lines) + f"\nLangfuse at {base}: {auth}; test trace sent (session 'agentlog-check')."
 
 
 def main(argv: list[str]) -> int:
