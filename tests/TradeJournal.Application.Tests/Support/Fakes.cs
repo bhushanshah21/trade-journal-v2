@@ -198,6 +198,8 @@ public sealed class AppHarness
         services.AddSingleton<IUserAdminService>(Users);
         services.AddSingleton<IUserAccessReader>(new InMemoryUserAccess(Users, user));
         services.AddSingleton<IAuditQueryService>(Audit);
+        services.AddSingleton<Portfolios.IPortfolioRepository>(Portfolios);
+        services.AddSingleton<IDateTimeProvider>(Clock);
         services.AddSingleton<IMoneyFieldCatalog>(new ReflectionMoneyFieldCatalog([typeof(AppHarness).Assembly]));
         services.AddApplication();
         Services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }).CreateScope().ServiceProvider;
@@ -210,6 +212,10 @@ public sealed class AppHarness
     public InMemoryUsers Users { get; } = new();
 
     public InMemoryAudit Audit { get; } = new();
+
+    public InMemoryPortfolios Portfolios { get; } = new();
+
+    public FakeClock Clock { get; } = new();
 
     public IServiceProvider Services { get; }
 
