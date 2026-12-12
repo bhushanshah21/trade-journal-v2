@@ -87,3 +87,22 @@ public sealed class RequestValidationException : Exception
     private static string BuildMessage(IReadOnlyDictionary<string, string[]> errors) =>
         errors.Count == 0 ? "The request is not valid." : string.Join(" ", errors.SelectMany(e => e.Value));
 }
+
+/// <summary>Someone else changed the item since it was loaded (optimistic concurrency).</summary>
+public sealed class ConcurrencyException : Exception
+{
+    public ConcurrencyException()
+        : this("This item was changed somewhere else. Reload and try again.")
+    {
+    }
+
+    public ConcurrencyException(string message)
+        : base(message)
+    {
+    }
+
+    public ConcurrencyException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
