@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Task|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/agent-metrics/agentlog.py\" hook 2>/dev/null || python \"$CLAUDE_PROJECT_DIR/tools/agent-metrics/agentlog.py\" hook",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Task|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/agent-metrics/agentlog.py\" hook 2>/dev/null || python \"$CLAUDE_PROJECT_DIR/tools/agent-metrics/agentlog.py\" hook",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

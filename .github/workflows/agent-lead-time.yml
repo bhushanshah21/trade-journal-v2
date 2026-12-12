@@ -1,0 +1,35 @@
+name: Agent lead time
+
+# When a feature/<slug> pull request merges, send the lead time (request -> merge)
+# to Langfuse. Reads metrics/agent-runs.jsonl from the merged code and never commits.
+# Does nothing if the LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY repository secrets are not set.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  lead-time:
+    if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'feature/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Send lead time to Langfuse
+        env:
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+          LANGFUSE_BASE_URL: ${{ vars.LANGFUSE_BASE_URL || 'https://us.cloud.langfuse.com' }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          MERGED_AT: ${{ github.event.pull_request.merged_at }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python tools/agent-metrics/agentlog.py merged \
+            --feature "${HEAD_REF#feature/}" --merged-at "$MERGED_AT" --pr "$PR_NUMBER" --no-write
