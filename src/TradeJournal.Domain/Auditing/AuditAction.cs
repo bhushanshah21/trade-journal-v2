@@ -11,4 +11,5 @@ public enum AuditAction
     RoleAdded,
     RoleRemoved,
     SettingChanged,
+    Restore,
 }
