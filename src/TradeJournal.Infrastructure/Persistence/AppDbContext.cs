@@ -28,6 +28,8 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>
 
     public DbSet<Domain.Users.UserPreferences> UserPreferences => Set<Domain.Users.UserPreferences>();
 
+    public DbSet<Domain.Portfolios.Portfolio> Portfolios => Set<Domain.Portfolios.Portfolio>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
