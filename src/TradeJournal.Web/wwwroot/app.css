@@ -42,3 +42,8 @@ h1:focus {
     word-break: break-word;
     font-size: 0.8rem;
 }
+
+/* Deleted portfolios shown with "Show deleted" */
+.portfolio-deleted td {
+    color: var(--mud-palette-text-disabled);
+}
