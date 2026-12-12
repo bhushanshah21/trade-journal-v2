@@ -365,8 +365,28 @@ public sealed class AuditSaveChangesInterceptor(ICurrentUser currentUser, IDateT
 
             default:
                 var owner = entry.Entity is IOwnedByUser owned ? owned.OwnerUserId : (Guid?)null;
-                return (entry.Metadata.ClrType.Name, CrudAction(state), owner, null);
+                return (entry.Metadata.ClrType.Name, SoftDeleteAction(entry, state) ?? CrudAction(state), owner, null);
         }
+    }
+
+    /// <summary>
+    /// For an <see cref="ISoftDeletable"/> update that flips <see cref="ISoftDeletable.IsDeleted"/>: false to true is a
+    /// Delete, true to false a Restore. Anything else is not a soft-delete action.
+    /// </summary>
+    private static AuditAction? SoftDeleteAction(EntityEntry entry, EntityState state)
+    {
+        if (state != EntityState.Modified || entry.Entity is not ISoftDeletable)
+        {
+            return null;
+        }
+
+        var isDeleted = entry.Property(nameof(ISoftDeletable.IsDeleted));
+        if (!HasChanged(isDeleted))
+        {
+            return null;
+        }
+
+        return isDeleted.CurrentValue is true ? AuditAction.Delete : AuditAction.Restore;
     }
 
     private static AuditAction CrudAction(EntityState state) => state switch

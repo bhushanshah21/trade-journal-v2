@@ -1,0 +1,135 @@
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Portfolios
+@using TradeJournal.Domain.Portfolios
+@inject IDispatcher Dispatcher
+@inject ISnackbar Snackbar
+
+<MudDialog data-testid="portfolio-dialog">
+    <DialogContent>
+        @if (!_loaded)
+        {
+            <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+        }
+        else
+        {
+            <MudStack Spacing="3">
+                <MudTextField T="string" @bind-Value="_name" Label="Name" Variant="Variant.Outlined" MaxLength="@PortfolioName.MaxLength"
+                              Error="@HasError(nameof(CreatePortfolioCommand.Name))" ErrorText="@ErrorFor(nameof(CreatePortfolioCommand.Name))"
+                              UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "portfolio-name" })" />
+                <MudSelect T="string" @bind-Value="_currency" Label="Currency" Variant="Variant.Outlined"
+                           Error="@HasError(nameof(CreatePortfolioCommand.CurrencyCode))" ErrorText="@ErrorFor(nameof(CreatePortfolioCommand.CurrencyCode))"
+                           data-testid="portfolio-currency">
+                    @foreach (var currencyCode in _currencies)
+                    {
+                        <MudSelectItem T="string" Value="@currencyCode">@currencyCode</MudSelectItem>
+                    }
+                </MudSelect>
+                @if (_amountsHidden)
+                {
+                    <MudTextField T="string" Value="@PortfolioFormat.Hidden" Label="Starting balance" Variant="Variant.Outlined" ReadOnly="true"
+                                  HelperText="Hidden. Turn off Hide dollar amounts in Settings to change it."
+                                  UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "portfolio-balance-hidden" })" />
+                }
+                else
+                {
+                    <MudNumericField T="decimal?" @bind-Value="_balance" Label="Starting balance" Variant="Variant.Outlined" HideSpinButtons="true"
+                                     Adornment="Adornment.End" AdornmentText="@_currency" Format="@BalanceFormat"
+                                     Error="@HasError(nameof(CreatePortfolioCommand.StartingBalance))" ErrorText="@ErrorFor(nameof(CreatePortfolioCommand.StartingBalance))"
+                                     UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "portfolio-balance" })" />
+                }
+            </MudStack>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" data-testid="cancel-portfolio">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(!_loaded || _saving)" data-testid="save-portfolio">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private IReadOnlyList<string> _currencies = [];
+    private IReadOnlyDictionary<string, string[]> _errors = new Dictionary<string, string[]>();
+    private string _name = string.Empty;
+    private string _currency = Currency.Default.Code;
+    private decimal? _balance;
+    private bool _amountsHidden;
+    private uint _version;
+    private bool _loaded;
+    private bool _saving;
+
+    [CascadingParameter]
+    private IMudDialogInstance? MudDialog { get; set; }
+
+    /// <summary>The portfolio to edit; null to create a new one.</summary>
+    [Parameter]
+    public Guid? PortfolioId { get; set; }
+
+    private string BalanceFormat => Currency.TryFromCode(_currency, out var c) && c.MinorUnits == 0 ? "N0" : "N2";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _currencies = await Dispatcher.Send(new ListSupportedCurrenciesQuery());
+        if (PortfolioId is { } id)
+        {
+            try
+            {
+                var portfolio = await Dispatcher.Send(new GetMyPortfolioQuery(id));
+                _name = portfolio.Name;
+                _currency = portfolio.CurrencyCode;
+                _balance = portfolio.StartingBalance;
+                _amountsHidden = portfolio.AmountsHidden;
+                _version = portfolio.Version;
+            }
+            catch (NotFoundException)
+            {
+                MudDialog?.Close(DialogResult.Ok(PortfolioMessages.NotFound));
+                return;
+            }
+        }
+
+        _loaded = true;
+    }
+
+    private bool HasError(string field) => _errors.ContainsKey(field);
+
+    private string? ErrorFor(string field) => _errors.TryGetValue(field, out var messages) ? string.Join(" ", messages) : null;
+
+    private void Cancel() => MudDialog?.Cancel();
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _errors = new Dictionary<string, string[]>();
+        try
+        {
+            if (PortfolioId is { } id)
+            {
+                // While amounts are hidden the stored balance is kept: null means "leave unchanged".
+                var balance = _amountsHidden ? null : _balance;
+                await Dispatcher.Send(new UpdatePortfolioCommand(id, _name, _currency, balance, _version));
+                MudDialog?.Close(DialogResult.Ok($"Saved {_name.Trim()}."));
+            }
+            else
+            {
+                await Dispatcher.Send(new CreatePortfolioCommand(_name, _currency, _balance ?? 0m));
+                MudDialog?.Close(DialogResult.Ok($"Created {_name.Trim()}."));
+            }
+        }
+        catch (RequestValidationException ex)
+        {
+            _errors = ex.Errors;
+        }
+        catch (NotFoundException)
+        {
+            MudDialog?.Close(DialogResult.Ok(PortfolioMessages.NotFound));
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

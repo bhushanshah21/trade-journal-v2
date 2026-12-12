@@ -1,0 +1,155 @@
+@page "/portfolios"
+@attribute [Authorize]
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Portfolios
+@using TradeJournal.Web.Infrastructure
+@inject IDispatcher Dispatcher
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject BrowserTime Time
+
+<PageTitle>Portfolios</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1">Portfolios</MudText>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="4">
+        <MudSwitch T="bool" Value="_showDeleted" ValueChanged="OnShowDeletedChanged" Color="Color.Primary" Label="Show deleted" data-testid="show-deleted" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync" Disabled="_busy" data-testid="new-portfolio">New portfolio</MudButton>
+    </MudStack>
+</MudStack>
+
+@if (_items is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_items.Count == 0)
+{
+    <MudPaper Class="pa-8 d-flex flex-column align-center" Elevation="1" data-testid="portfolios-empty">
+        <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Size="Size.Large" Class="mb-2" />
+        <MudText Typo="Typo.h6">@(_showDeleted ? "No portfolios, active or deleted" : "No portfolios yet")</MudText>
+        <MudText Typo="Typo.body2" Class="mb-4">A portfolio holds your trades and the starting balance that risk and position size are measured against.</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="_busy" data-testid="new-portfolio-empty">New portfolio</MudButton>
+    </MudPaper>
+}
+else
+{
+    <MudDataGrid T="PortfolioDto" Items="_items" Hover="true" Dense="true" Elevation="1" SortMode="SortMode.None"
+                 RowClassFunc="@((p, _) => p.IsDeleted ? "portfolio-deleted" : string.Empty)" data-testid="portfolios-grid">
+        <Columns>
+            <PropertyColumn T="PortfolioDto" TProperty="string" Property="p => p.Name" Title="Name" />
+            <PropertyColumn T="PortfolioDto" TProperty="string" Property="p => p.CurrencyCode" Title="Currency" />
+            <TemplateColumn T="PortfolioDto" Title="Starting balance">
+                <CellTemplate>
+                    @if (context.Item.AmountsHidden)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" data-testid="balance-hidden">@PortfolioFormat.Hidden</MudText>
+                    }
+                    else
+                    {
+                        <span data-testid="balance">@PortfolioFormat.Balance(context.Item.StartingBalance, context.Item.CurrencyCode)</span>
+                    }
+                </CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="PortfolioDto" Title="Created">
+                <CellTemplate>@Time.Format(context.Item.CreatedAtUtc)</CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="PortfolioDto" Title="" CellStyle="text-align:right">
+                <CellTemplate>
+                    @if (context.Item.IsDeleted)
+                    {
+                        <MudChip T="string" Size="Size.Small">Deleted</MudChip>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Restore" Disabled="_busy"
+                                   OnClick="@(() => RestoreAsync(context.Item))" data-testid="restore-portfolio">Restore</MudButton>
+                    }
+                    else
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit" Disabled="_busy"
+                                   OnClick="@(() => EditAsync(context.Item))" data-testid="edit-portfolio">Edit</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" Class="ml-2" Disabled="_busy"
+                                   OnClick="@(() => DeleteAsync(context.Item))" data-testid="delete-portfolio">Delete</MudButton>
+                    }
+                </CellTemplate>
+            </TemplateColumn>
+        </Columns>
+    </MudDataGrid>
+}
+
+@code {
+    private IReadOnlyList<PortfolioDto>? _items;
+    private bool _showDeleted;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Time.InitializeAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _items = await Dispatcher.Send(new ListMyPortfoliosQuery(_showDeleted));
+
+    private async Task OnShowDeletedChanged(bool value)
+    {
+        _showDeleted = value;
+        await LoadAsync();
+    }
+
+    private Task CreateAsync() => OpenDialogAsync(null, "New portfolio");
+
+    private Task EditAsync(PortfolioDto portfolio) => OpenDialogAsync(portfolio.Id, "Edit portfolio");
+
+    private async Task OpenDialogAsync(Guid? id, string title)
+    {
+        var parameters = new DialogParameters<PortfolioDialog> { { d => d.PortfolioId, id } };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<PortfolioDialog>(title, parameters, options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: string message })
+        {
+            Snackbar.Add(message, message == PortfolioMessages.NotFound ? Severity.Warning : Severity.Success);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(PortfolioDto portfolio)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete portfolio",
+            $"Delete {portfolio.Name}? You can restore it from Show deleted.",
+            yesText: "Delete",
+            cancelText: "Cancel");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        await RunAsync(new DeletePortfolioCommand(portfolio.Id, portfolio.Version), $"Deleted {portfolio.Name}.");
+    }
+
+    private Task RestoreAsync(PortfolioDto portfolio) =>
+        RunAsync(new RestorePortfolioCommand(portfolio.Id), $"Restored {portfolio.Name}.");
+
+    private async Task RunAsync(IRequest<Unit> command, string success)
+    {
+        _busy = true;
+        try
+        {
+            await Dispatcher.Send(command);
+            Snackbar.Add(success, Severity.Success);
+        }
+        catch (NotFoundException)
+        {
+            Snackbar.Add(PortfolioMessages.NotFound, Severity.Warning);
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await LoadAsync();
+    }
+}
