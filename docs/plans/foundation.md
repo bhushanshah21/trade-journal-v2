@@ -1,0 +1,117 @@
+# Plan: foundation (solution skeleton, auth and roles, audit trail)
+
+Status: draft for review. No application code is written until this plan is approved.
+
+## Goal
+Stand up the TradeJournal solution so every later feature has a place to go: the clean architecture projects, a Blazor Web App with MudBlazor that runs in Docker Compose against PostgreSQL, email and password login with Admin and User roles, and the audit trail that every later entity relies on. At the end, an admin can sign in, manage users and roles, change the trade target count setting, and see every change and login in an audit viewer.
+
+## Assumptions and out of scope
+Assumptions (defaults already agreed):
+- .NET 10, Blazor Web App with interactive server render mode, MudBlazor, EF Core with Npgsql, PostgreSQL 17 in Docker Compose.
+- ASP.NET Core Identity with email and password only. Email confirmation is off for now because there is no mail sender; registration is open to anyone, and new accounts get the `User` role.
+- The first admin is seeded at startup from configuration `Seed:AdminEmail` and `Seed:AdminPassword` (user-secrets in development, environment variables in Docker). If they are missing, no admin is seeded and a warning is logged. Nothing is seeded with a default password.
+- Times are stored as UTC (`timestamptz`) and shown in the user's browser time zone.
+- The audit trail lives in the same database as the app data, in its own `audit` schema.
+- The admin "number of targets" setting is created here because it is the first audited admin setting; trades use it in a later milestone.
+- A per-user "hide $" preference is created here (default off) so the audit viewer can respect it from day one; screens that show money come later.
+
+Out of scope for this milestone: portfolios, trades, options, dashboards, CSV import, external sign-in, 2FA, password reset by email, email confirmation.
+
+## Domain changes
+- `AuditEntry` (read model shape lives in Domain as a plain class): `Id` (long), `OccurredAtUtc`, `UserId` (nullable for anonymous events), `UserName`, `Action` (`Create`, `Update`, `Delete`, `Login`, `Logout`, `LoginFailed`, `RoleAdded`, `RoleRemoved`, `SettingChanged`), `EntityType`, `EntityKey`, `BeforeJson`, `AfterJson`, `OwnerUserId` (whose data it is, for hide-$ redaction), `CorrelationId`, `IpAddress`.
+- `AppSetting` entity: `Key`, `Value`, `UpdatedAtUtc`. Invariant: `TradeTargetCount` is an integer from 1 to 10, default 3. Exposed through a `TradeTargetCount` value object that rejects values out of range.
+- `UserPreferences` entity: `UserId`, `HideDollarAmounts` (bool, default false).
+- `IAuditable` marker interface and `[AuditIgnore]` attribute for properties that must never be written to audit JSON; `[Money]` attribute for properties to redact when the owner hides dollar amounts.
+- `IOwnedByUser` interface (`OwnerUserId`) used later by portfolios and trades.
+
+## Application changes
+- Interfaces: `ICurrentUser` (id, name, roles, correlation id, IP), `IAuditQueryService`, `IAppSettingsRepository`, `IUserPreferencesRepository`, `IUserAdminService` (list users, add and remove roles, lock and unlock), `IDateTimeProvider`.
+- Commands: `SetTradeTargetCount` (Admin only; validator 1 to 10), `SetHideDollarAmounts` (current user only), `AddUserToRole` and `RemoveUserFromRole` (Admin only; an admin can't remove their own Admin role, and the last admin can't be demoted), `LockUser` and `UnlockUser` (Admin only).
+- Queries: `GetAuditEntries` (Admin only; filters: date range, user, entity type, action; paged, newest first), `GetAuditEntry` (Admin only), `GetTradeTargetCount`, `GetMyPreferences`, `ListUsers` (Admin only).
+- Audit redaction in `GetAuditEntries` and `GetAuditEntry`: when the `OwnerUserId`'s `HideDollarAmounts` is on, every property marked `[Money]` in `BeforeJson` and `AfterJson` is replaced with `null` before the DTO leaves Application. Nothing is marked `[Money]` yet; the mechanism and its test land now.
+- Authorization: handlers check roles through `ICurrentUser`; a pipeline behaviour rejects unauthorized requests with a typed `ForbiddenException`. Validation with FluentValidation.
+- No MediatR dependency: a small hand-written dispatcher keeps Application free of third-party framework types. (Open to MediatR if you prefer it.)
+
+## Infrastructure changes
+- `AppDbContext : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>` using snake_case naming (EFCore.NamingConventions), `IDbContextFactory<AppDbContext>` registered for Blazor Server so each operation gets a short-lived context.
+- `AuditSaveChangesInterceptor`: before save, captures added, modified and deleted entries of `IAuditable` entities and the Identity user and user-role tables; serializes before and after values (only changed properties on update, plus the key) excluding `[AuditIgnore]` properties and the Identity secrets `PasswordHash`, `SecurityStamp` and `ConcurrencyStamp`; writes `audit_log` rows in the same transaction. Keys generated by the database are filled in after save in the same transaction.
+- Auth events: a custom `SignInManager` wrapper (or Identity events on the cookie handler) writes `Login`, `Logout` and `LoginFailed` rows. Failed logins record the email that was tried, never the password.
+- Migration `InitialIdentityAndAudit`: Identity tables, `audit.audit_log` (bigint identity key; indexes on `occurred_at_utc`, `user_id`, `entity_type + entity_key`, `owner_user_id`), `app_settings` (seeded `TradeTargetCount = 3`), `user_preferences`.
+- Same migration adds a PostgreSQL trigger on `audit.audit_log` that raises an error on `UPDATE`, `DELETE` and `TRUNCATE`, so rows are append-only even if code tries otherwise.
+- `AdminSeeder` hosted service: creates the `Admin` and `User` roles and the seeded admin if configured; the admin creation is itself audited with the system as the actor.
+- `CurrentUser` implementation for Blazor Server that reads the circuit's `AuthenticationState`, with a correlation id per circuit and per HTTP request.
+- Docker: `Dockerfile` for the web app, `docker-compose.yml` with `app` and `postgres` (named volume, health check), connection string and seed values from a gitignored `.env` (an `.env.example` is committed with placeholders). Migrations apply at startup in Development only; a `--migrate` switch applies them elsewhere.
+- Audit coverage for this milestone: users (create, update, lock, unlock), user roles, `AppSetting`, `UserPreferences`, logins, logouts and failed logins.
+
+## UI changes
+- Layout with MudBlazor `MudLayout`, app bar, navigation drawer, light and dark theme toggle.
+- Identity pages (login, register, logout, manage account) styled with MudBlazor.
+- `/settings` (any signed-in user): "Hide dollar amounts" switch.
+- `/admin/users` (Admin only): user list with roles, add or remove Admin, lock or unlock.
+- `/admin/settings` (Admin only): number of trade targets, 1 to 10, with a note that lowering it doesn't change existing trades.
+- `/admin/audit` (Admin only): `MudDataGrid` with server-side paging and filters, and a details dialog showing before and after JSON side by side.
+- Non-admins get a 403 page on `/admin/*`; anonymous users are sent to login for everything except login and register.
+- Hidden $ behaviour: no money is shown in this milestone. The audit viewer redacts `[Money]` fields for owners who hide them, on the server.
+
+## Acceptance criteria
+1. Given a fresh clone with `.env` filled in, when I run `docker compose up`, then the app is reachable on `http://localhost:8080`, the database is migrated, and the seeded admin can sign in.
+2. Given no `Seed:AdminPassword`, when the app starts, then no admin is created and a warning is logged.
+3. Given the register page, when a visitor registers, then the account exists with only the `User` role and a `Create` audit row for the user exists with no password hash, security stamp or concurrency stamp in its JSON.
+4. Given a user, when they sign in, sign out, or enter a wrong password, then `Login`, `Logout` or `LoginFailed` rows are written with time, user or tried email, IP and correlation id.
+5. Given an admin, when they give a user the Admin role or take it away, then the change applies and a `RoleAdded` or `RoleRemoved` row records who did it and to whom.
+6. Given the only admin, when they try to remove their own Admin role, then it is refused and nothing changes.
+7. Given an admin on `/admin/settings`, when they set the target count to 5, then it is saved and a `SettingChanged` row holds before `3` and after `5`. Values 0 and 11 are refused with a validation message.
+8. Given a signed-in user, when they switch "Hide dollar amounts" on, then it is saved for them only and audited.
+9. Given a user without the Admin role, when they open any `/admin/*` page or call an admin command or query, then they get 403 and no data.
+10. Given an admin on `/admin/audit`, when they filter by user, action, entity type or date range, then only matching rows appear, newest first, paged.
+11. Given any code path, when an `UPDATE`, `DELETE` or `TRUNCATE` is run against `audit.audit_log`, then PostgreSQL rejects it.
+12. Given an audited change and a failure later in the same save, when the transaction rolls back, then no audit row remains.
+13. Given an entity property marked `[Money]` whose owner hides dollar amounts, when an admin opens its audit entry, then that property is `null` in the DTO and does not appear in the rendered page. With hiding off, the value shows.
+14. Given the solution, when the architecture tests run, then Domain and Application reference no EF Core, Identity or MudBlazor assembly.
+15. Given the repo, when `dotnet build -warnaserror` and `dotnet test` run, then both pass, and no secret is committed.
+
+## Test plan
+- Domain.Tests: `TradeTargetCount` range (7); `[AuditIgnore]` and `[Money]` attribute discovery helpers.
+- Application.Tests: role guard for every admin command and query (9); last-admin rule (6); target count validator (7); audit redaction with hiding on and off using a fake entity marked `[Money]` (13); preferences scoped to the current user (8).
+- Infrastructure.Tests (Testcontainers Postgres): interceptor writes create, update and delete rows with correct before and after JSON (3, 5, 7, 8); secrets excluded (3); rollback leaves no audit row (12); trigger rejects update, delete and truncate (11); seeder with and without config (2); auth event rows (4); audit query filters and paging (10).
+- Architecture test (NetArchTest) for the dependency rule (14).
+- Web.Tests (bUnit): admin settings form validation (7); audit details dialog doesn't render redacted values (13); admin nav hidden for non-admins (9).
+- E2E (Playwright, against Docker Compose): register, sign in, sign out, failed sign-in, then admin signs in and sees those rows in `/admin/audit` (1, 3, 4, 10); non-admin gets 403 on `/admin/users` (9).
+- CI check (15): build with warnings as errors, all tests, and a secret scan (gitleaks) on the diff.
+
+## Ordered task list
+1. Create the solution, the four src projects, five test projects, `Directory.Build.props` (nullable, warnings as errors, analyzers), central package management, and `.editorconfig`.
+2. Add the architecture test project with the dependency rule test.
+3. Add Docker Compose with Postgres, the web Dockerfile, `.env.example`, and README run instructions.
+4. Add `AppDbContext`, Identity with Guid keys, snake_case naming, `IDbContextFactory`, and the first migration for Identity.
+5. Add the MudBlazor layout, theme and Identity pages.
+6. Add `AdminSeeder` with configuration and its tests.
+7. Add Domain audit types, attributes and `ICurrentUser`.
+8. Add the `audit_log` table, append-only trigger, indexes, and the trigger tests.
+9. Add `AuditSaveChangesInterceptor` with secret exclusion, and the create, update, delete and rollback tests.
+10. Add login, logout and failed-login audit events and tests.
+11. Add `AppSetting` and `TradeTargetCount`, the command, validator, admin settings page and tests.
+12. Add `UserPreferences` with the "hide $" switch on `/settings` and tests.
+13. Add the user admin commands (roles, lock), last-admin rule, `/admin/users` page and tests.
+14. Add the audit queries with filters, paging and `[Money]` redaction, plus tests.
+15. Add the `/admin/audit` page with the details dialog and bUnit tests.
+16. Add the E2E project and the main flows.
+17. Add a GitHub Actions CI workflow: build, test (with Testcontainers), secret scan.
+
+## Audit and hidden-$ summary
+- Audited in this milestone: users, roles, settings, preferences, logins, logouts, failed logins. Append-only is enforced in code and in PostgreSQL.
+- Hidden $: no money fields exist yet. The redaction mechanism for the audit viewer is built and tested now, so later money fields only need the `[Money]` attribute.
+
+## Risks
+- Blazor Server keeps one DI scope per circuit, so a scoped `DbContext` lives too long and the current user can be stale; using `IDbContextFactory` and reading the user from `AuthenticationState` per operation avoids both.
+- Identity's sign-in runs over HTTP endpoints, not inside the circuit; auth events must be written from those endpoints, not from components.
+- Audit volume grows fast; the indexes and paging handle it for now, and partitioning by month can come later if needed.
+- Testcontainers needs Docker on the machine and in CI; on Windows that means Docker Desktop running.
+- The append-only trigger also blocks maintenance; any future archiving needs a deliberate, separate database role.
+
+## Next milestones (for later plans)
+2. Portfolios (starting balance, currency) with hide-$ behaviour.
+3. Stock trades: lifecycle, fills, stop history, targets using the admin setting, calculations.
+4. Single-leg options on the same trade model.
+5. Journal views and stats (P&L, win rate, R distribution) with hide-$.
+

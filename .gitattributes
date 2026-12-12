@@ -1,0 +1,3 @@
+metrics/agent-runs.jsonl merge=union
+* text=auto
+*.sh text eol=lf
