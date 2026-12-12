@@ -1,0 +1,118 @@
+@page "/admin/audit"
+@attribute [Authorize(Roles = Roles.Admin)]
+@using TradeJournal.Application.Auditing
+@using TradeJournal.Application.Users
+@using TradeJournal.Domain.Auditing
+@using TradeJournal.Web.Infrastructure
+@inject IDispatcher Dispatcher
+@inject IDialogService DialogService
+@inject BrowserTime Time
+
+<PageTitle>Audit trail</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Audit trail</MudText>
+
+<MudPaper Class="pa-4 mb-4" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="Guid?" Label="User" Value="_userId" ValueChanged="OnUserChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" data-testid="filter-user">
+                @foreach (var user in _users)
+                {
+                    <MudSelectItem T="Guid?" Value="@user.Id">@user.Email</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="AuditAction?" Label="Action" Value="_action" ValueChanged="OnActionChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" data-testid="filter-action">
+                @foreach (var action in AuditActions.All)
+                {
+                    <MudSelectItem T="AuditAction?" Value="@action">@action</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="string" Label="Entity type" Value="_entityType" ValueChanged="OnEntityTypeChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" data-testid="filter-entity">
+                @foreach (var type in _entityTypes)
+                {
+                    <MudSelectItem T="string" Value="@type">@type</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudDateRangePicker Label="Date range" DateRange="_range" DateRangeChanged="OnRangeChanged" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudDataGrid T="AuditEntryDto" @ref="_grid" ServerData="LoadAsync" RowsPerPage="25" Hover="true" Dense="true"
+             RowClick="OpenDetailsAsync" RowStyle="cursor:pointer" Elevation="1" data-testid="audit-grid">
+    <Columns>
+        <TemplateColumn T="AuditEntryDto" Title="When" Sortable="false">
+            <CellTemplate>@Time.Format(context.Item.OccurredAtUtc)</CellTemplate>
+        </TemplateColumn>
+        <PropertyColumn T="AuditEntryDto" TProperty="string" Property="x => x.UserName ?? string.Empty" Title="User" Sortable="false" />
+        <PropertyColumn T="AuditEntryDto" TProperty="AuditAction" Property="x => x.Action" Title="Action" Sortable="false" />
+        <PropertyColumn T="AuditEntryDto" TProperty="string" Property="x => x.EntityType" Title="Entity" Sortable="false" />
+        <PropertyColumn T="AuditEntryDto" TProperty="string" Property="x => x.EntityKey ?? string.Empty" Title="Key" Sortable="false" />
+        <PropertyColumn T="AuditEntryDto" TProperty="string" Property="x => x.IpAddress ?? string.Empty" Title="IP" Sortable="false" />
+    </Columns>
+    <NoRecordsContent>
+        <MudText>No audit entries match the filters.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudDataGridPager T="AuditEntryDto" PageSizeOptions="@(new[] { 10, 25, 50, 100 })" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    private MudDataGrid<AuditEntryDto>? _grid;
+    private IReadOnlyList<UserSummaryDto> _users = [];
+    private IReadOnlyList<string> _entityTypes = [];
+    private Guid? _userId;
+    private AuditAction? _action;
+    private string? _entityType;
+    private DateRange? _range;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Time.InitializeAsync();
+        _users = await Dispatcher.Send(new ListUsersQuery());
+        _entityTypes = await Dispatcher.Send(new GetAuditEntityTypesQuery());
+    }
+
+    private async Task<GridData<AuditEntryDto>> LoadAsync(GridState<AuditEntryDto> state, CancellationToken cancellationToken)
+    {
+        var filter = new AuditEntryFilter(
+            FromUtc: _range?.Start is { } start ? Time.StartOfLocalDayUtc(start) : null,
+            ToUtc: _range?.End is { } end ? Time.EndOfLocalDayUtc(end) : null,
+            UserId: _userId,
+            EntityType: _entityType,
+            Action: _action);
+        var page = await Dispatcher.Send(new GetAuditEntriesQuery(filter, state.Page, state.PageSize), cancellationToken);
+        return new GridData<AuditEntryDto> { Items = page.Items, TotalItems = page.TotalCount };
+    }
+
+    private Task OnUserChanged(Guid? value) => Refilter(() => _userId = value);
+
+    private Task OnActionChanged(AuditAction? value) => Refilter(() => _action = value);
+
+    private Task OnEntityTypeChanged(string? value) => Refilter(() => _entityType = value);
+
+    private Task OnRangeChanged(DateRange? value) => Refilter(() => _range = value);
+
+    private async Task Refilter(Action apply)
+    {
+        apply();
+        if (_grid is not null)
+        {
+            await _grid.ReloadServerData();
+        }
+    }
+
+    private async Task OpenDetailsAsync(DataGridRowClickEventArgs<AuditEntryDto> args)
+    {
+        var parameters = new DialogParameters<AuditEntryDialog> { { d => d.EntryId, args.Item.Id } };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<AuditEntryDialog>("Audit entry", parameters, options);
+    }
+}

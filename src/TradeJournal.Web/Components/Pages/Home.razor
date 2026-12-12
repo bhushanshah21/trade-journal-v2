@@ -1,0 +1,11 @@
+@page "/"
+
+<PageTitle>TradeJournal</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Welcome to TradeJournal</MudText>
+<AuthorizeView>
+    <MudText Class="mb-4">Signed in as <strong>@context.User.Identity?.Name</strong>.</MudText>
+</AuthorizeView>
+<MudPaper Class="pa-4" Elevation="1">
+    <MudText>Portfolios and trades arrive in the next milestones. For now you can set your display preferences under <MudLink Href="/settings">Settings</MudLink>.</MudText>
+</MudPaper>

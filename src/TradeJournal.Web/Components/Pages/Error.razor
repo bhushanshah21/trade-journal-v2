@@ -1,0 +1,26 @@
+@page "/error"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+@using System.Diagnostics
+
+<PageTitle>Error</PageTitle>
+
+<MudAlert Severity="Severity.Error" Class="mb-4">
+    <MudText Typo="Typo.h5" HtmlTag="h1">Something went wrong</MudText>
+    <MudText>An error occurred while processing your request.</MudText>
+    @if (!string.IsNullOrEmpty(RequestId))
+    {
+        <MudText Typo="Typo.body2">Request ID: <code>@RequestId</code></MudText>
+    }
+</MudAlert>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

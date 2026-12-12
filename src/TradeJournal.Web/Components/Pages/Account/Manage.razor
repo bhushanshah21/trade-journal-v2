@@ -1,0 +1,49 @@
+@page "/account/manage"
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+
+<PageTitle>Your account</PageTitle>
+
+<MudPaper Class="pa-8" Elevation="2">
+    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Your account</MudText>
+    <AuthorizeView>
+        <MudText Class="mb-4">Signed in as <strong>@context.User.Identity?.Name</strong>.</MudText>
+    </AuthorizeView>
+
+    @if (Changed == "1")
+    {
+        <MudAlert Severity="Severity.Success" Class="mb-4">Your password has been changed.</MudAlert>
+    }
+    @if (!string.IsNullOrEmpty(Error))
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">
+            @foreach (var message in Error.Split('|', StringSplitOptions.RemoveEmptyEntries))
+            {
+                <div>@message</div>
+            }
+        </MudAlert>
+    }
+
+    <MudText Typo="Typo.h6" GutterBottom="true">Change password</MudText>
+    <form method="post" action="/account/manage/password">
+        <AntiforgeryToken />
+        <MudTextField T="string" Label="Current password" InputType="InputType.Password" Variant="Variant.Outlined" Class="mb-4"
+                      UserAttributes="@(new Dictionary<string, object?> { ["name"] = "currentPassword", ["autocomplete"] = "current-password", ["required"] = true })" />
+        <MudTextField T="string" Label="New password" InputType="InputType.Password" Variant="Variant.Outlined" Class="mb-4"
+                      UserAttributes="@(new Dictionary<string, object?> { ["name"] = "newPassword", ["autocomplete"] = "new-password", ["required"] = true })" />
+        <MudTextField T="string" Label="Confirm new password" InputType="InputType.Password" Variant="Variant.Outlined" Class="mb-4"
+                      UserAttributes="@(new Dictionary<string, object?> { ["name"] = "confirmPassword", ["autocomplete"] = "new-password", ["required"] = true })" />
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">Change password</MudButton>
+    </form>
+
+    <MudDivider Class="my-6" />
+    <MudButton Href="/" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">Back to the app</MudButton>
+</MudPaper>
+
+@code {
+    [SupplyParameterFromQuery]
+    private string? Changed { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Error { get; set; }
+}

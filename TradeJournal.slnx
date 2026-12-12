@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TradeJournal.Application/TradeJournal.Application.csproj" />
+    <Project Path="src/TradeJournal.Domain/TradeJournal.Domain.csproj" />
+    <Project Path="src/TradeJournal.Infrastructure/TradeJournal.Infrastructure.csproj" />
+    <Project Path="src/TradeJournal.Web/TradeJournal.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TradeJournal.Application.Tests/TradeJournal.Application.Tests.csproj" />
+    <Project Path="tests/TradeJournal.Architecture.Tests/TradeJournal.Architecture.Tests.csproj" />
+    <Project Path="tests/TradeJournal.Domain.Tests/TradeJournal.Domain.Tests.csproj" />
+    <Project Path="tests/TradeJournal.E2E/TradeJournal.E2E.csproj" />
+    <Project Path="tests/TradeJournal.Infrastructure.Tests/TradeJournal.Infrastructure.Tests.csproj" />
+    <Project Path="tests/TradeJournal.Web.Tests/TradeJournal.Web.Tests.csproj" />
+  </Folder>
+</Solution>

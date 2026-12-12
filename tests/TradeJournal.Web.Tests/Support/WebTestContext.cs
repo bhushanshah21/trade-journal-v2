@@ -1,0 +1,44 @@
+using MudBlazor.Services;
+using TradeJournal.Application;
+using TradeJournal.Application.Abstractions;
+using TradeJournal.Application.Auditing;
+using TradeJournal.Application.Preferences;
+using TradeJournal.Application.Settings;
+using TradeJournal.Application.Users;
+using TradeJournal.Web.Infrastructure;
+
+namespace TradeJournal.Web.Tests.Support;
+
+/// <summary>bUnit context with MudBlazor and the real Application pipeline over in-memory fakes.</summary>
+public abstract class WebTestContext : BunitContext, IAsyncLifetime
+{
+    protected WebTestContext(params string[] roles)
+    {
+        UserId = Guid.NewGuid();
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddMudServices();
+        var currentUser = new FakeCurrentUser(UserId, roles);
+        Services.AddSingleton<ICurrentUser>(currentUser);
+        Services.AddSingleton<IUserAccessReader>(new ClaimsUserAccess(currentUser));
+        Services.AddSingleton<IAppSettingsRepository>(Settings);
+        Services.AddSingleton<IUserPreferencesRepository>(Preferences);
+        Services.AddSingleton<IAuditQueryService>(Audit);
+        Services.AddSingleton<IUserAdminService>(new NoUsers());
+        Services.AddSingleton<IMoneyFieldCatalog>(new ReflectionMoneyFieldCatalog([typeof(WebTestContext).Assembly]));
+        Services.AddScoped<BrowserTime>();
+        Services.AddApplication();
+    }
+
+    protected Guid UserId { get; }
+
+    protected InMemorySettings Settings { get; } = new();
+
+    protected InMemoryPreferences Preferences { get; } = new();
+
+    protected InMemoryAudit Audit { get; } = new();
+
+    Task IAsyncLifetime.InitializeAsync() => Task.CompletedTask;
+
+    // MudBlazor services are async-disposable only; xUnit v2 must dispose the context asynchronously.
+    async Task IAsyncLifetime.DisposeAsync() => await DisposeAsync();
+}

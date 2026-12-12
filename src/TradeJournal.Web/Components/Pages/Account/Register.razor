@@ -1,0 +1,39 @@
+@page "/account/register"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+
+<PageTitle>Register</PageTitle>
+
+<MudPaper Class="pa-8" Elevation="2">
+    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Create an account</MudText>
+
+    @if (!string.IsNullOrEmpty(Error))
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4" data-testid="register-error">
+            @foreach (var message in Error.Split('|', StringSplitOptions.RemoveEmptyEntries))
+            {
+                <div>@message</div>
+            }
+        </MudAlert>
+    }
+
+    <form method="post" action="/account/register" data-testid="register-form">
+        <AntiforgeryToken />
+        <MudTextField T="string" Label="Email" InputType="InputType.Email" Variant="Variant.Outlined" Class="mb-4"
+                      UserAttributes="@(new Dictionary<string, object?> { ["name"] = "email", ["autocomplete"] = "username", ["required"] = true, ["id"] = "email" })" />
+        <MudTextField T="string" Label="Password" InputType="InputType.Password" Variant="Variant.Outlined" Class="mb-4"
+                      HelperText="At least 8 characters with upper and lower case, a digit and a symbol."
+                      UserAttributes="@(new Dictionary<string, object?> { ["name"] = "password", ["autocomplete"] = "new-password", ["required"] = true, ["id"] = "password" })" />
+        <MudTextField T="string" Label="Confirm password" InputType="InputType.Password" Variant="Variant.Outlined" Class="mb-4"
+                      UserAttributes="@(new Dictionary<string, object?> { ["name"] = "confirmPassword", ["autocomplete"] = "new-password", ["required"] = true, ["id"] = "confirmPassword" })" />
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" data-testid="register-submit">Register</MudButton>
+    </form>
+
+    <MudText Class="mt-4">Already registered? <MudLink Href="/account/login">Sign in</MudLink></MudText>
+</MudPaper>
+
+@code {
+    [SupplyParameterFromQuery]
+    private string? Error { get; set; }
+}

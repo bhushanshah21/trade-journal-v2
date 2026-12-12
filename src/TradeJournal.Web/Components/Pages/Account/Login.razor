@@ -1,0 +1,46 @@
+@page "/account/login"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+
+<PageTitle>Sign in</PageTitle>
+
+<MudPaper Class="pa-8" Elevation="2">
+    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Sign in</MudText>
+
+    @if (LoggedOut == "1")
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-4" data-testid="logged-out">You have signed out.</MudAlert>
+    }
+    @if (Error == "invalid")
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4" data-testid="login-error">Invalid email or password.</MudAlert>
+    }
+    else if (Error == "locked")
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4" data-testid="login-error">This account is locked.</MudAlert>
+    }
+
+    <form method="post" action="/account/login" data-testid="login-form">
+        <AntiforgeryToken />
+        <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+        <MudTextField T="string" Label="Email" InputType="InputType.Email" Variant="Variant.Outlined" Class="mb-4"
+                      UserAttributes="@(new Dictionary<string, object?> { ["name"] = "email", ["autocomplete"] = "username", ["required"] = true, ["id"] = "email" })" />
+        <MudTextField T="string" Label="Password" InputType="InputType.Password" Variant="Variant.Outlined" Class="mb-4"
+                      UserAttributes="@(new Dictionary<string, object?> { ["name"] = "password", ["autocomplete"] = "current-password", ["required"] = true, ["id"] = "password" })" />
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" data-testid="login-submit">Sign in</MudButton>
+    </form>
+
+    <MudText Class="mt-4">No account yet? <MudLink Href="/account/register">Register</MudLink></MudText>
+</MudPaper>
+
+@code {
+    [SupplyParameterFromQuery]
+    private string? Error { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? LoggedOut { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+}

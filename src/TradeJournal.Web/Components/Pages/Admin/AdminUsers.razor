@@ -1,0 +1,84 @@
+@page "/admin/users"
+@attribute [Authorize(Roles = Roles.Admin)]
+@using TradeJournal.Application.Users
+@inject IDispatcher Dispatcher
+@inject ISnackbar Snackbar
+
+<PageTitle>Users</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Users</MudText>
+
+<MudTable T="UserSummaryDto" Items="_users" Loading="_users is null" Hover="true" Dense="true" Elevation="1" data-testid="users-table">
+    <HeaderContent>
+        <MudTh>Email</MudTh>
+        <MudTh>Roles</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh Style="text-align:right">Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Email">@context.Email</MudTd>
+        <MudTd DataLabel="Roles">
+            @foreach (var role in context.Roles)
+            {
+                <MudChip T="string" Size="Size.Small" Color="@(role == Roles.Admin ? Color.Secondary : Color.Default)">@role</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="Status">
+            @if (context.IsLockedOut)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Error">Locked</MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Success">Active</MudChip>
+            }
+        </MudTd>
+        <MudTd Style="text-align:right">
+            @if (context.Roles.Contains(Roles.Admin))
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_busy" OnClick="@(() => RunAsync(new RemoveUserFromRoleCommand(context.Id, Roles.Admin), $"Removed Admin from {context.Email}."))">Remove admin</MudButton>
+            }
+            else
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary" Disabled="_busy" OnClick="@(() => RunAsync(new AddUserToRoleCommand(context.Id, Roles.Admin), $"{context.Email} is now an admin."))">Make admin</MudButton>
+            }
+            @if (context.IsLockedOut)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Class="ml-2" Disabled="_busy" OnClick="@(() => RunAsync(new UnlockUserCommand(context.Id), $"Unlocked {context.Email}."))">Unlock</MudButton>
+            }
+            else
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" Class="ml-2" Disabled="_busy" OnClick="@(() => RunAsync(new LockUserCommand(context.Id), $"Locked {context.Email}."))">Lock</MudButton>
+            }
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    private IReadOnlyList<UserSummaryDto>? _users;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() => _users = await Dispatcher.Send(new ListUsersQuery());
+
+    private async Task RunAsync(IRequest<Unit> command, string success)
+    {
+        _busy = true;
+        try
+        {
+            await Dispatcher.Send(command);
+            Snackbar.Add(success, Severity.Success);
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await LoadAsync();
+    }
+}
