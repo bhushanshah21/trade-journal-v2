@@ -1,6 +1,6 @@
 # Plan: foundation (solution skeleton, auth and roles, audit trail)
 
-Status: draft for review. No application code is written until this plan is approved.
+Status: approved. Implementation in progress on branch `feature/foundation`.
 
 ## Goal
 Stand up the TradeJournal solution so every later feature has a place to go: the clean architecture projects, a Blazor Web App with MudBlazor that runs in Docker Compose against PostgreSQL, email and password login with Admin and User roles, and the audit trail that every later entity relies on. At the end, an admin can sign in, manage users and roles, change the trade target count setting, and see every change and login in an audit viewer.

@@ -1,0 +1,45 @@
+# Local run: copy .env.example to .env, fill it in, then `docker compose up --build`.
+# The app is on http://localhost:8080. Secrets come from .env (gitignored), never from this file.
+name: tradejournal
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tradejournal}
+      POSTGRES_USER: ${POSTGRES_USER:-tradejournal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # Only on localhost, for `dotnet run` and tools; change POSTGRES_PORT if 5433 is taken.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    # --migrate applies EF Core migrations at startup (outside Development they are otherwise skipped).
+    command: ["--migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-tradejournal};Username=${POSTGRES_USER:-tradejournal};Password=${POSTGRES_PASSWORD}"
+      Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
+    ports:
+      - "8080:8080"
+    volumes:
+      - dpkeys:/app/keys
+
+volumes:
+  pgdata:
+  dpkeys:

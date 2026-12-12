@@ -1,0 +1,69 @@
+@page "/admin/settings"
+@attribute [Authorize(Roles = Roles.Admin)]
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Settings
+@using TradeJournal.Domain.Settings
+@inject IDispatcher Dispatcher
+@inject ISnackbar Snackbar
+
+<PageTitle>App settings</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">App settings</MudText>
+
+<MudPaper Class="pa-4" Elevation="1" MaxWidth="560px">
+    @if (_loaded)
+    {
+        <MudNumericField T="int" @bind-Value="_count" Label="Number of trade targets" Variant="Variant.Outlined"
+                         HelperText="@($"From {TradeTargetCount.Min} to {TradeTargetCount.Max}.")"
+                         Error="@(_error is not null)" ErrorText="@_error" Immediate="true"
+                         UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "target-count" })" />
+        <MudAlert Severity="Severity.Info" Dense="true" Class="my-4">
+            Lowering the number doesn't change existing trades.
+        </MudAlert>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-testid="save-target-count">Save</MudButton>
+        @if (_error is not null)
+        {
+            <MudText Color="Color.Error" Typo="Typo.body2" Class="mt-2" data-testid="target-count-error">@_error</MudText>
+        }
+    }
+    else
+    {
+        <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+    }
+</MudPaper>
+
+@code {
+    private int _count;
+    private string? _error;
+    private bool _loaded;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _count = await Dispatcher.Send(new GetTradeTargetCountQuery());
+        _loaded = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+        try
+        {
+            await Dispatcher.Send(new SetTradeTargetCountCommand(_count));
+            Snackbar.Add($"Number of trade targets set to {_count}.", Severity.Success);
+        }
+        catch (RequestValidationException ex)
+        {
+            _error = string.Join(" ", ex.Errors.SelectMany(e => e.Value));
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

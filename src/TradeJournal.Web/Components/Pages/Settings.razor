@@ -1,0 +1,55 @@
+@page "/settings"
+@using TradeJournal.Application.Preferences
+@inject IDispatcher Dispatcher
+@inject ISnackbar Snackbar
+
+<PageTitle>Settings</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Settings</MudText>
+
+<MudPaper Class="pa-4" Elevation="1">
+    @if (_loaded)
+    {
+        <MudSwitch T="bool" Value="_hide" ValueChanged="OnHideChanged" Color="Color.Primary" Disabled="_saving"
+                   Label="Hide dollar amounts" data-testid="hide-dollars" />
+        <MudText Typo="Typo.body2" Class="mt-2">
+            When this is on, dollar amounts are removed on the server before anything reaches your screen.
+            Percentages, R-multiples and position size as a % of the portfolio still show. Admins can't see your hidden amounts either.
+        </MudText>
+    }
+    else
+    {
+        <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+    }
+</MudPaper>
+
+@code {
+    private bool _hide;
+    private bool _loaded;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _hide = (await Dispatcher.Send(new GetMyPreferencesQuery())).HideDollarAmounts;
+        _loaded = true;
+    }
+
+    private async Task OnHideChanged(bool value)
+    {
+        _saving = true;
+        try
+        {
+            await Dispatcher.Send(new SetHideDollarAmountsCommand(value));
+            _hide = value;
+            Snackbar.Add(value ? "Dollar amounts are now hidden." : "Dollar amounts are now shown.", Severity.Success);
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

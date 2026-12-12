@@ -1,0 +1,97 @@
+@using System.Text.Json
+@using TradeJournal.Application.Auditing
+@using TradeJournal.Web.Infrastructure
+@inject IDispatcher Dispatcher
+@inject BrowserTime Time
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Audit entry @EntryId</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_entry is null)
+        {
+            @if (_missing)
+            {
+                <MudAlert Severity="Severity.Warning">This audit entry was not found.</MudAlert>
+            }
+            else
+            {
+                <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+            }
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Class="mb-4" data-testid="audit-meta">
+                <tbody>
+                    <tr><th>When</th><td>@Time.Format(_entry.OccurredAtUtc)</td></tr>
+                    <tr><th>User</th><td>@(_entry.UserName ?? "(anonymous)")</td></tr>
+                    <tr><th>Action</th><td>@_entry.Action</td></tr>
+                    <tr><th>Entity</th><td>@_entry.EntityType @_entry.EntityKey</td></tr>
+                    <tr><th>IP address</th><td>@_entry.IpAddress</td></tr>
+                    <tr><th>Correlation id</th><td>@_entry.CorrelationId</td></tr>
+                </tbody>
+            </MudSimpleTable>
+            @if (_entry.MoneyRedacted)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" data-testid="money-redacted">
+                    Dollar amounts are hidden by this user's preference.
+                </MudAlert>
+            }
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.subtitle2">Before</MudText>
+                    <MudPaper Outlined="true" Class="pa-2 audit-json" data-testid="before-json"><pre>@Pretty(_entry.BeforeJson)</pre></MudPaper>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.subtitle2">After</MudText>
+                    <MudPaper Outlined="true" Class="pa-2 audit-json" data-testid="after-json"><pre>@Pretty(_entry.AfterJson)</pre></MudPaper>
+                </MudItem>
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    private AuditEntryDto? _entry;
+    private bool _missing;
+
+    [CascadingParameter]
+    private IMudDialogInstance? MudDialog { get; set; }
+
+    [Parameter]
+    public long EntryId { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Time.InitializeAsync();
+        // Loaded through the Application layer so hide-$ redaction is applied on the server.
+        _entry = await Dispatcher.Send(new GetAuditEntryQuery(EntryId));
+        _missing = _entry is null;
+    }
+
+    private void Close() => MudDialog?.Close();
+
+    private static string Pretty(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return "(none)";
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return JsonSerializer.Serialize(doc.RootElement, Indented);
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+    }
+}

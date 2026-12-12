@@ -1,0 +1,11 @@
+@page "/not-found"
+@attribute [AllowAnonymous]
+@layout AccountLayout
+
+<PageTitle>Not found</PageTitle>
+
+<MudPaper Class="pa-8" Elevation="2">
+    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Not found</MudText>
+    <MudText Class="mb-4">Sorry, the page you are looking for does not exist.</MudText>
+    <MudButton Href="/" Variant="Variant.Filled" Color="Color.Primary">Go to the home page</MudButton>
+</MudPaper>

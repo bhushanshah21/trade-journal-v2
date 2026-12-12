@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>TradeJournal.Web</RootNamespace>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <UserSecretsId>tradejournal-web-6c1f2d0e</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TradeJournal.Application\TradeJournal.Application.csproj" />
+    <ProjectReference Include="..\TradeJournal.Infrastructure\TradeJournal.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MudBlazor" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TradeJournal.Web.Tests" />
+    <InternalsVisibleTo Include="TradeJournal.E2E" />
+  </ItemGroup>
+</Project>
