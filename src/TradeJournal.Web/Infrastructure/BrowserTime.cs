@@ -38,6 +38,9 @@ public sealed class BrowserTime(IJSRuntime js)
     /// <summary>Last tick of the given local calendar day, in UTC.</summary>
     public DateTimeOffset EndOfLocalDayUtc(DateTime localDate) => ToUtc(localDate.Date.AddDays(1).AddTicks(-1));
 
+    /// <summary>A date and time typed in the browser's time zone, in UTC.</summary>
+    public DateTimeOffset LocalToUtc(DateTime local) => ToUtc(local);
+
     private DateTimeOffset ToUtc(DateTime local)
     {
         var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);

@@ -1,0 +1,213 @@
+@page "/trades"
+@attribute [Authorize]
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Trades
+@using TradeJournal.Domain.Trades
+@using TradeJournal.Web.Infrastructure
+@inject IDispatcher Dispatcher
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject BrowserTime Time
+
+<PageTitle>Trades</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1">Trades</MudText>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="4">
+        <MudSwitch T="bool" Value="_showDeleted" ValueChanged="OnShowDeletedChanged" Color="Color.Primary" Label="Show deleted" data-testid="show-deleted-trades" />
+        <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade" />
+    </MudStack>
+</MudStack>
+
+@if (_options is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="Guid?" Label="Portfolio" Value="_portfolioId" ValueChanged="OnPortfolioChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" data-testid="filter-portfolio">
+                    @foreach (var portfolio in _options.Portfolios)
+                    {
+                        <MudSelectItem T="Guid?" Value="@portfolio.Id">@portfolio.Name (@portfolio.CurrencyCode)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MudSelect T="TradeStatus?" Label="Status" Value="_status" ValueChanged="OnStatusChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" data-testid="filter-status">
+                    @foreach (var status in Enum.GetValues<TradeStatus>())
+                    {
+                        <MudSelectItem T="TradeStatus?" Value="@status">@status</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudTextField T="string" Label="Symbol" Value="_symbol" ValueChanged="OnSymbolChanged" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              DebounceInterval="300" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-symbol" })" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="4">
+                <MudDateRangePicker Label="Opened between" DateRange="_range" DateRangeChanged="OnRangeChanged" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudDataGrid T="TradeSummaryDto" @ref="_grid" ServerData="LoadAsync" RowsPerPage="25" Hover="true" Dense="true" Elevation="1"
+                 RowClassFunc="@((t, _) => t.IsDeleted ? "trade-deleted" : string.Empty)" data-testid="trades-grid">
+        <Columns>
+            <TemplateColumn T="TradeSummaryDto" Title="Symbol" Sortable="false">
+                <CellTemplate>
+                    @if (context.Item.IsDeleted)
+                    {
+                        <span data-testid="trade-symbol">@context.Item.Symbol</span>
+                    }
+                    else
+                    {
+                        <MudLink Href="@($"/trades/{context.Item.Id}")" data-testid="trade-symbol">@context.Item.Symbol</MudLink>
+                    }
+                </CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="Direction" Sortable="false">
+                <CellTemplate>@TradeFormat.Direction(context.Item.Direction)</CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn T="TradeSummaryDto" TProperty="TradeStyle" Property="t => t.Style" Title="Style" Sortable="false" />
+            <TemplateColumn T="TradeSummaryDto" Title="Status" Sortable="false">
+                <CellTemplate>
+                    <MudChip T="string" Size="Size.Small" Color="@TradeFormat.StatusColor(context.Item.Status)" data-testid="trade-status">@context.Item.Status</MudChip>
+                    @if (context.Item.IsDeleted)
+                    {
+                        <MudChip T="string" Size="Size.Small">Deleted</MudChip>
+                    }
+                </CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="Opened" Sortable="false">
+                <CellTemplate>@(context.Item.OpenedAtUtc is { } o ? Time.Format(o) : TradeFormat.None)</CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="Closed" Sortable="false">
+                <CellTemplate>@(context.Item.ClosedAtUtc is { } c ? Time.Format(c) : TradeFormat.None)</CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="Avg entry" Sortable="false">
+                <CellTemplate>@TradeFormat.Price(context.Item.Metrics.AverageEntry)</CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="Avg exit" Sortable="false">
+                <CellTemplate>@TradeFormat.Price(context.Item.Metrics.AverageExit)</CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="P&L $" Sortable="false">
+                <CellTemplate>
+                    <MudText Typo="Typo.body2" Color="@TradeFormat.PnlColor(context.Item.Metrics.NetPnl)" data-testid="trade-pnl">
+                        @(context.Item.Metrics.HasFills ? TradeFormat.Money(context.Item.Metrics.NetPnl, context.Item.CurrencyCode, context.Item.AmountsHidden) : TradeFormat.None)
+                    </MudText>
+                </CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="P&L %" Sortable="false">
+                <CellTemplate>@TradeFormat.Percent(context.Item.Metrics.PnlPercent)</CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="R" Sortable="false">
+                <CellTemplate>@(context.Item.Metrics.HasFills ? TradeFormat.R(context.Item.Metrics.RMultiple, context.Item.Metrics.HasStop) : TradeFormat.None)</CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="Holding time" Sortable="false">
+                <CellTemplate>@TradeFormat.Holding(context.Item.Metrics.HoldingTime)</CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="" Sortable="false" CellStyle="text-align:right">
+                <CellTemplate>
+                    @if (context.Item.IsDeleted)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Restore" Disabled="_busy"
+                                   OnClick="@(() => RestoreAsync(context.Item))" data-testid="restore-trade">Restore</MudButton>
+                    }
+                </CellTemplate>
+            </TemplateColumn>
+        </Columns>
+        <NoRecordsContent>
+            <MudStack AlignItems="AlignItems.Center" Class="pa-6" data-testid="trades-empty">
+                <MudIcon Icon="@Icons.Material.Filled.ShowChart" Size="Size.Large" />
+                <MudText Typo="Typo.h6">@(Filtered ? "No trades match the filters" : "No trades yet")</MudText>
+                @if (!Filtered)
+                {
+                    <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade-empty" />
+                }
+            </MudStack>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudDataGridPager T="TradeSummaryDto" PageSizeOptions="@(new[] { 10, 25, 50, 100 })" />
+        </PagerContent>
+    </MudDataGrid>
+}
+
+@code {
+    private MudDataGrid<TradeSummaryDto>? _grid;
+    private TradeFormOptions? _options;
+    private Guid? _portfolioId;
+    private TradeStatus? _status;
+    private string? _symbol;
+    private DateRange? _range;
+    private bool _showDeleted;
+    private bool _busy;
+
+    private bool HasPortfolios => _options is { Portfolios.Count: > 0 };
+
+    private bool Filtered => _portfolioId is not null || _status is not null || !string.IsNullOrWhiteSpace(_symbol) || _range?.Start is not null || _range?.End is not null || _showDeleted;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Time.InitializeAsync();
+        _options = await Dispatcher.Send(new GetTradeFormOptionsQuery());
+    }
+
+    private async Task<GridData<TradeSummaryDto>> LoadAsync(GridState<TradeSummaryDto> state, CancellationToken cancellationToken)
+    {
+        var filter = new TradeListFilter(
+            _portfolioId,
+            _status,
+            _symbol,
+            _range?.Start is { } start ? Time.StartOfLocalDayUtc(start) : null,
+            _range?.End is { } end ? Time.EndOfLocalDayUtc(end) : null,
+            _showDeleted);
+        var page = await Dispatcher.Send(new ListMyTradesQuery(filter, state.Page, state.PageSize), cancellationToken);
+        return new GridData<TradeSummaryDto> { Items = page.Items, TotalItems = page.TotalCount };
+    }
+
+    private Task OnPortfolioChanged(Guid? value) => Refilter(() => _portfolioId = value);
+
+    private Task OnStatusChanged(TradeStatus? value) => Refilter(() => _status = value);
+
+    private Task OnSymbolChanged(string? value) => Refilter(() => _symbol = value);
+
+    private Task OnRangeChanged(DateRange? value) => Refilter(() => _range = value);
+
+    private Task OnShowDeletedChanged(bool value) => Refilter(() => _showDeleted = value);
+
+    private async Task Refilter(Action apply)
+    {
+        apply();
+        if (_grid is not null)
+        {
+            await _grid.ReloadServerData();
+        }
+    }
+
+    private async Task RestoreAsync(TradeSummaryDto trade)
+    {
+        _busy = true;
+        try
+        {
+            await Dispatcher.Send(new RestoreTradeCommand(trade.Id));
+            Snackbar.Add($"Restored {trade.Symbol}.", Severity.Success);
+        }
+        catch (NotFoundException)
+        {
+            Snackbar.Add(TradeMessages.NotFound, Severity.Warning);
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await Refilter(() => { });
+    }
+}

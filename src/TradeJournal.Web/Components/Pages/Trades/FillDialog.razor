@@ -1,0 +1,224 @@
+@using TradeJournal.Application.Abstractions
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Trades
+@using TradeJournal.Domain.Trades
+@using TradeJournal.Web.Infrastructure
+@inject IDispatcher Dispatcher
+@inject ISnackbar Snackbar
+@inject BrowserTime Time
+@inject IDateTimeProvider Clock
+
+<MudDialog data-testid="fill-dialog">
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudSelect T="FillSide" Value="_side" ValueChanged="OnSideChanged" Label="Side" Variant="Variant.Outlined" data-testid="fill-side">
+                <MudSelectItem T="FillSide" Value="FillSide.Buy">@SideLabel(FillSide.Buy)</MudSelectItem>
+                <MudSelectItem T="FillSide" Value="FillSide.Sell">@SideLabel(FillSide.Sell)</MudSelectItem>
+            </MudSelect>
+
+            @if (IsEditingHidden)
+            {
+                <MudTextField T="string" Value="@TradeFormat.Hidden" Label="Shares" Variant="Variant.Outlined" ReadOnly="true"
+                              HelperText="Hidden. Turn off Hide dollar amounts in Settings to change it."
+                              UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-quantity-hidden" })" />
+            }
+            else
+            {
+                @if (CanUsePercent)
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                        <MudRadioGroup T="bool" Value="_byPercent" ValueChanged="OnModeChanged" data-testid="fill-mode">
+                            <MudRadio T="bool" Value="false" Color="Color.Primary">Shares</MudRadio>
+                            <MudRadio T="bool" Value="true" Color="Color.Primary" data-testid="fill-mode-percent">% of open position</MudRadio>
+                        </MudRadioGroup>
+                        <MudButton Variant="Variant.Outlined" OnClick="ClosePosition" data-testid="fill-close-position">Close position</MudButton>
+                    </MudStack>
+                }
+
+                @if (_byPercent && CanUsePercent)
+                {
+                    <MudNumericField T="decimal?" @bind-Value="_percent" Label="% of open position" Variant="Variant.Outlined" HideSpinButtons="true"
+                                     Adornment="Adornment.End" AdornmentText="%" Error="@HasError("PercentOfOpen")" ErrorText="@ErrorFor("PercentOfOpen")"
+                                     UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-percent" })" />
+                }
+                else
+                {
+                    <MudNumericField T="decimal?" @bind-Value="_quantity" Label="Shares" Variant="Variant.Outlined" HideSpinButtons="true"
+                                     Error="@HasError("Quantity")" ErrorText="@ErrorFor("Quantity")"
+                                     UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-quantity" })" />
+                }
+            }
+
+            <MudNumericField T="decimal?" @bind-Value="_price" Label="Price" Variant="Variant.Outlined" HideSpinButtons="true"
+                             Error="@HasError("Price")" ErrorText="@ErrorFor("Price")"
+                             UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-price" })" />
+
+            @if (IsEditingHidden)
+            {
+                <MudTextField T="string" Value="@TradeFormat.Hidden" Label="Fees" Variant="Variant.Outlined" ReadOnly="true"
+                              UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-fees-hidden" })" />
+            }
+            else
+            {
+                <MudNumericField T="decimal?" @bind-Value="_fees" Label="Fees" Variant="Variant.Outlined" HideSpinButtons="true"
+                                 Error="@HasError("Fees")" ErrorText="@ErrorFor("Fees")"
+                                 UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-fees" })" />
+            }
+
+            <MudStack Row="true">
+                <MudDatePicker @bind-Date="_date" Label="Date" Variant="Variant.Outlined" Error="@HasError("ExecutedAtUtc")" ErrorText="@ErrorFor("ExecutedAtUtc")" />
+                <MudTimePicker @bind-Time="_time" Label="Time" Variant="Variant.Outlined" />
+            </MudStack>
+            <MudText Typo="Typo.caption">The time is in your browser's time zone (@Time.Zone.Id).</MudText>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" data-testid="cancel-fill">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-testid="save-fill">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private IReadOnlyDictionary<string, string[]> _errors = new Dictionary<string, string[]>();
+    private FillSide _side;
+    private bool _byPercent;
+    private decimal? _quantity;
+    private decimal? _percent;
+    private decimal? _price;
+    private decimal? _fees = 0m;
+    private DateTime? _date;
+    private TimeSpan? _time;
+    private bool _saving;
+
+    [CascadingParameter]
+    private IMudDialogInstance? MudDialog { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid TradeId { get; set; }
+
+    [Parameter, EditorRequired]
+    public uint Version { get; set; }
+
+    [Parameter]
+    public TradeDirection Direction { get; set; }
+
+    /// <summary>The fill to edit; null to add one.</summary>
+    [Parameter]
+    public FillDto? Fill { get; set; }
+
+    [Parameter]
+    public bool AmountsHidden { get; set; }
+
+    /// <summary>Whether the trade holds a position an exit can take a % of.</summary>
+    [Parameter]
+    public bool HasOpenPosition { get; set; }
+
+    /// <summary>The side to start on when adding.</summary>
+    [Parameter]
+    public FillSide? InitialSide { get; set; }
+
+    private FillSide EntrySide => Direction == TradeDirection.Long ? FillSide.Buy : FillSide.Sell;
+
+    private bool IsEditingHidden => Fill is not null && AmountsHidden;
+
+    private bool CanUsePercent => Fill is null && _side != EntrySide && HasOpenPosition;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Time.InitializeAsync();
+        if (Fill is { } fill)
+        {
+            _side = fill.Side;
+            _quantity = fill.Quantity;
+            _price = fill.Price;
+            _fees = fill.Fees;
+            var local = Time.ToLocal(fill.ExecutedAtUtc);
+            _date = local.Date;
+            _time = new TimeSpan(local.Hour, local.Minute, local.Second);
+        }
+        else
+        {
+            _side = InitialSide ?? EntrySide;
+            _byPercent = AmountsHidden && CanUsePercent;
+            var now = Time.ToLocal(Clock.UtcNow);
+            _date = now.Date;
+            _time = new TimeSpan(now.Hour, now.Minute, 0);
+        }
+    }
+
+    private string SideLabel(FillSide side) => (Direction, side) switch
+    {
+        (TradeDirection.Long, FillSide.Buy) => "Buy (entry)",
+        (TradeDirection.Long, FillSide.Sell) => "Sell (exit)",
+        (TradeDirection.Short, FillSide.Sell) => "Sell short (entry)",
+        _ => "Buy to cover (exit)",
+    };
+
+    private bool HasError(string field) => _errors.ContainsKey(field);
+
+    private string? ErrorFor(string field) => _errors.TryGetValue(field, out var messages) ? string.Join(" ", messages) : null;
+
+    private void OnSideChanged(FillSide side)
+    {
+        _side = side;
+        if (!CanUsePercent)
+        {
+            _byPercent = false;
+        }
+    }
+
+    private void OnModeChanged(bool byPercent) => _byPercent = byPercent;
+
+    private void ClosePosition()
+    {
+        _byPercent = true;
+        _percent = 100m;
+    }
+
+    private void Cancel() => MudDialog?.Cancel();
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _errors = new Dictionary<string, string[]>();
+        var executedAt = Time.LocalToUtc((_date ?? DateTime.Today).Date + (_time ?? TimeSpan.Zero));
+        try
+        {
+            if (Fill is { } fill)
+            {
+                // While amounts are hidden the stored quantity and fees are kept: null means "leave unchanged".
+                await Dispatcher.Send(new UpdateFillCommand(
+                    TradeId, fill.Id, _side, AmountsHidden ? null : _quantity ?? 0m, _price ?? 0m, AmountsHidden ? null : _fees ?? 0m, executedAt, Version));
+                MudDialog?.Close(DialogResult.Ok("Fill saved."));
+            }
+            else
+            {
+                var byPercent = _byPercent && CanUsePercent;
+                await Dispatcher.Send(new AddFillCommand(
+                    TradeId, _side, byPercent ? null : _quantity ?? 0m, byPercent ? _percent ?? 0m : null, _price ?? 0m, _fees ?? 0m, executedAt, Version));
+                MudDialog?.Close(DialogResult.Ok("Fill added."));
+            }
+        }
+        catch (RequestValidationException ex)
+        {
+            _errors = ex.Errors;
+        }
+        catch (NotFoundException ex)
+        {
+            MudDialog?.Close(DialogResult.Ok(ex.Message));
+        }
+        catch (ConcurrencyException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+            MudDialog?.Close(DialogResult.Ok(string.Empty));
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

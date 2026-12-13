@@ -1,0 +1,387 @@
+@page "/trades/{Id:guid}"
+@attribute [Authorize]
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Trades
+@using TradeJournal.Domain.Trades
+@using TradeJournal.Web.Infrastructure
+@inject IDispatcher Dispatcher
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject BrowserTime Time
+
+<PageTitle>@(_trade?.Symbol ?? "Trade")</PageTitle>
+
+@if (_missing)
+{
+    <MudAlert Severity="Severity.Warning" data-testid="trade-missing">@TradeMessages.NotFound</MudAlert>
+    <MudButton Href="/trades" Class="mt-4">Back to trades</MudButton>
+}
+else if (_trade is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    var t = _trade;
+    var m = t.Metrics;
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudText Typo="Typo.h4" HtmlTag="h1" data-testid="trade-title">@t.Symbol</MudText>
+            <MudChip T="string" Size="Size.Small">@TradeFormat.Direction(t.Direction)</MudChip>
+            <MudChip T="string" Size="Size.Small" data-testid="trade-style-chip">@t.Style@(t.StyleSetByUser ? string.Empty : " (auto)")</MudChip>
+            <MudChip T="string" Size="Size.Small" Color="@TradeFormat.StatusColor(t.Status)" data-testid="trade-status-chip">@t.Status</MudChip>
+            <MudText Typo="Typo.body2">@t.PortfolioName (@t.CurrencyCode)</MudText>
+        </MudStack>
+        <MudStack Row="true" Spacing="2">
+            <MudButton Href="/trades" Variant="Variant.Text">All trades</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync" Disabled="_busy" data-testid="delete-trade">Delete trade</MudButton>
+        </MudStack>
+    </MudStack>
+
+    <MudGrid Spacing="2" Class="mb-4" data-testid="trade-metrics">
+        @Tile("Open shares", TradeFormat.Shares(m.OpenQuantity, t.AmountsHidden), "metric-open-quantity")
+        @Tile("Avg entry", TradeFormat.Price(m.AverageEntry), "metric-avg-entry")
+        @Tile("Avg exit", TradeFormat.Price(m.AverageExit), "metric-avg-exit")
+        @Tile("Gross P&L", m.HasFills ? TradeFormat.Money(m.GrossPnl, t.CurrencyCode, t.AmountsHidden) : TradeFormat.None, "metric-gross-pnl")
+        @Tile("Net P&L", m.HasFills ? TradeFormat.Money(m.NetPnl, t.CurrencyCode, t.AmountsHidden) : TradeFormat.None, "metric-net-pnl")
+        @Tile("Fees", m.HasFills ? TradeFormat.Money(m.TotalFees, t.CurrencyCode, t.AmountsHidden) : TradeFormat.None, "metric-fees")
+        @Tile("P&L %", TradeFormat.Percent(m.PnlPercent), "metric-pnl-percent")
+        @Tile("Account %", TradeFormat.Percent(m.AccountPercent), "metric-account-percent")
+        @Tile("Initial risk", m.HasStop && m.HasFills ? TradeFormat.Money(m.InitialRisk, t.CurrencyCode, t.AmountsHidden) : m.HasStop ? TradeFormat.None : TradeFormat.NoStop, "metric-risk")
+        @Tile("Risk %", m.HasFills ? TradeFormat.RiskPercent(m.RiskPercent, m.HasStop) : TradeFormat.None, "metric-risk-percent")
+        @Tile("Size %", TradeFormat.Percent(m.PositionSizePercent), "metric-size-percent")
+        @Tile("R", m.HasFills ? TradeFormat.R(m.RMultiple, m.HasStop) : TradeFormat.None, "metric-r")
+        @Tile("Active stop", TradeFormat.Price(m.ActiveStop), "metric-active-stop")
+        @Tile("Holding time", TradeFormat.Holding(m.HoldingTime), "metric-holding")
+    </MudGrid>
+
+    <MudTabs Elevation="1" Rounded="true" TabPanelsClass="pa-4" KeepPanelsAlive="true" @bind-ActivePanelIndex="_tab">
+        <MudTabPanel Text="Fills" data-testid="tab-fills">
+            <MudStack Row="true" Justify="Justify.FlexEnd" Class="mb-2" Spacing="2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => OpenFillAsync(null, null))" Disabled="_busy" data-testid="add-fill">Add fill</MudButton>
+                @if (t.Status == TradeStatus.Open)
+                {
+                    <MudButton Variant="Variant.Outlined" OnClick="@(() => OpenFillAsync(null, ExitSide))" Disabled="_busy" data-testid="add-exit">Add exit</MudButton>
+                }
+            </MudStack>
+            @if (t.Fills.Count == 0)
+            {
+                <MudText Typo="Typo.body2" data-testid="fills-empty">No fills yet. Add the entry when you get filled.</MudText>
+            }
+            else
+            {
+                <MudSimpleTable Dense="true" Hover="true" Elevation="0" data-testid="fills-table">
+                    <thead><tr><th>When</th><th>Side</th><th>Shares</th><th>Price</th><th>Fees</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var fill in t.Fills)
+                        {
+                            <tr data-testid="fill-row">
+                                <td>@Time.Format(fill.ExecutedAtUtc)</td>
+                                <td>@(fill.IsEntry ? "Entry" : "Exit") (@fill.Side)</td>
+                                <td data-testid="fill-row-quantity">@TradeFormat.Shares(fill.Quantity, t.AmountsHidden)</td>
+                                <td>@TradeFormat.Price(fill.Price)</td>
+                                <td data-testid="fill-row-fees">@TradeFormat.Money(fill.Fees, t.CurrencyCode, t.AmountsHidden)</td>
+                                <td style="text-align:right">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => OpenFillAsync(fill, null))" Disabled="_busy" aria-label="Edit fill" data-testid="edit-fill" />
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteFillAsync(fill))" Disabled="_busy" aria-label="Delete fill" data-testid="delete-fill" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+        </MudTabPanel>
+
+        <MudTabPanel Text="Stop history" data-testid="tab-stops">
+            @if (t.Stops.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mb-2" data-testid="stops-empty">No stop set. R and risk % show "No stop" until you set one.</MudText>
+            }
+            else
+            {
+                <MudSimpleTable Dense="true" Elevation="0" data-testid="stops-table">
+                    <thead><tr><th>Price</th><th>Set at</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var stop in t.Stops)
+                        {
+                            <tr data-testid="stop-row" class="@(stop.IsActive ? "stop-active" : string.Empty)">
+                                <td style="@(stop.IsActive ? "font-weight:600" : string.Empty)">@TradeFormat.Price(stop.Price)</td>
+                                <td>@Time.Format(stop.SetAtUtc)</td>
+                                <td>
+                                    @if (stop.IsInitial)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" data-testid="stop-initial">Initial</MudChip>
+                                    }
+                                    @if (stop.IsActive)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" data-testid="stop-active">Active</MudChip>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+            <MudGrid Spacing="2" Class="mt-2">
+                <MudItem xs="12" sm="6">
+                    <MudStack Row="true" AlignItems="AlignItems.Center">
+                        <MudNumericField T="decimal?" @bind-Value="_initialStopInput" Label="@(t.Stops.Count == 0 ? "Initial stop" : "Correct initial stop")" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         HideSpinButtons="true" Error="@HasError("Price", "stop")" ErrorText="@ErrorFor("Price", "stop")"
+                                         UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "initial-stop-input" })" />
+                        <MudButton Variant="Variant.Outlined" OnClick="SetInitialStopAsync" Disabled="_busy" data-testid="set-initial-stop">@(t.Stops.Count == 0 ? "Set stop" : "Save")</MudButton>
+                    </MudStack>
+                </MudItem>
+                @if (t.Stops.Count > 0)
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudStack Row="true" AlignItems="AlignItems.Center">
+                            <MudNumericField T="decimal?" @bind-Value="_moveStopInput" Label="New stop" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true"
+                                             Error="@HasError("Price", "move")" ErrorText="@ErrorFor("Price", "move")"
+                                             UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "move-stop-input" })" />
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="MoveStopAsync" Disabled="_busy" data-testid="move-stop">Move stop</MudButton>
+                            <MudButton Variant="Variant.Outlined" OnClick="UndoStopAsync" Disabled="@(_busy || t.Stops.Count < 2)" data-testid="undo-stop">Undo last move</MudButton>
+                        </MudStack>
+                    </MudItem>
+                }
+            </MudGrid>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Targets" data-testid="tab-targets">
+            <TargetsEditor Rows="_targets" PlannedR="@(t.Targets.ToDictionary(x => x.Number, x => x.PlannedR))" Error="@ErrorFor("Targets", "targets")" Disabled="_busy" />
+            <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveTargetsAsync" Disabled="_busy" data-testid="save-targets">Save targets</MudButton>
+            </MudStack>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Details" data-testid="tab-details">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="TradeStyle" @bind-Value="_style" Label="Style" Variant="Variant.Outlined" data-testid="detail-style"
+                               HelperText="@(t.StyleSetByUser ? "Set by you." : "Automatic until you pick one.")">
+                        <MudSelectItem T="TradeStyle" Value="TradeStyle.Day">Day</MudSelectItem>
+                        <MudSelectItem T="TradeStyle" Value="TradeStyle.Swing">Swing</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="decimal?" @bind-Value="_plannedEntry" Label="Planned entry" Variant="Variant.Outlined" HideSpinButtons="true"
+                                     Error="@HasError("PlannedEntryPrice", "details")" ErrorText="@ErrorFor("PlannedEntryPrice", "details")"
+                                     UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "detail-planned-entry" })" />
+                </MudItem>
+                <MudItem xs="12" sm="8">
+                    <MudTextField T="string" @bind-Value="_setup" Label="Setup" Variant="Variant.Outlined" MaxLength="@TradeText.SetupMaxLength"
+                                  Error="@HasError("Setup", "details")" ErrorText="@ErrorFor("Setup", "details")"
+                                  UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "detail-setup" })" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudText Typo="Typo.caption">Rating</MudText>
+                    <MudRating @bind-SelectedValue="_rating" data-testid="detail-rating" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField T="string" @bind-Value="_notes" Label="Notes" Variant="Variant.Outlined" Lines="4" MaxLength="@TradeText.NotesMaxLength"
+                                  Error="@HasError("Notes", "details")" ErrorText="@ErrorFor("Notes", "details")"
+                                  UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "detail-notes" })" />
+                </MudItem>
+            </MudGrid>
+            <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveDetailsAsync" Disabled="_busy" data-testid="save-details">Save details</MudButton>
+            </MudStack>
+        </MudTabPanel>
+    </MudTabs>
+}
+
+@code {
+    private TradeDetailDto? _trade;
+    private bool _missing;
+    private bool _busy;
+    private int _tab;
+    private string _errorSection = string.Empty;
+    private IReadOnlyDictionary<string, string[]> _errors = new Dictionary<string, string[]>();
+    private List<TargetRowModel> _targets = [];
+    private decimal? _initialStopInput;
+    private decimal? _moveStopInput;
+    private TradeStyle _style;
+    private decimal? _plannedEntry;
+    private string? _setup;
+    private string? _notes;
+    private int _rating;
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private FillSide ExitSide => _trade?.Direction == TradeDirection.Short ? FillSide.Buy : FillSide.Sell;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Time.InitializeAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _trade = await Dispatcher.Send(new GetMyTradeQuery(Id));
+        }
+        catch (NotFoundException)
+        {
+            _trade = null;
+            _missing = true;
+            return;
+        }
+
+        _targets = TargetRowModel.Rows(_trade.TargetRows, _trade.Targets);
+        _initialStopInput = _trade.Stops.FirstOrDefault(s => s.IsInitial)?.Price;
+        _moveStopInput = null;
+        _style = _trade.Style;
+        _plannedEntry = _trade.PlannedEntryPrice;
+        _setup = _trade.Setup;
+        _notes = _trade.Notes;
+        _rating = _trade.Rating ?? 0;
+    }
+
+    private RenderFragment Tile(string label, string value, string testId) =>
+        @<MudItem xs="6" sm="4" md="3" lg="2">
+            <MudPaper Class="pa-3" Elevation="1">
+                <MudText Typo="Typo.caption">@label</MudText>
+                <MudText Typo="Typo.h6" data-testid="@testId">@value</MudText>
+            </MudPaper>
+        </MudItem>;
+
+    private bool HasError(string field, string section) => _errorSection == section && _errors.ContainsKey(field);
+
+    private string? ErrorFor(string field, string section) =>
+        _errorSection == section && _errors.TryGetValue(field, out var messages) ? string.Join(" ", messages) : null;
+
+    private async Task OpenFillAsync(FillDto? fill, FillSide? side)
+    {
+        if (_trade is null)
+        {
+            return;
+        }
+
+        var parameters = new DialogParameters<FillDialog>
+        {
+            { d => d.TradeId, _trade.Id },
+            { d => d.Version, _trade.Version },
+            { d => d.Direction, _trade.Direction },
+            { d => d.Fill, fill },
+            { d => d.AmountsHidden, _trade.AmountsHidden },
+            { d => d.HasOpenPosition, _trade.Status == TradeStatus.Open },
+            { d => d.InitialSide, side },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<FillDialog>(fill is null ? "Add fill" : "Edit fill", parameters, options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: string message } && message.Length > 0)
+        {
+            Snackbar.Add(message, message == TradeMessages.NotFound || message == TradeMessages.FillNotFound ? Severity.Warning : Severity.Success);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task DeleteFillAsync(FillDto fill)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Delete fill", "Delete this fill? The trade's figures are worked out again without it.", yesText: "Delete", cancelText: "Cancel");
+        if (confirmed == true && _trade is not null)
+        {
+            await RunAsync(new DeleteFillCommand(_trade.Id, fill.Id, _trade.Version), "Fill deleted.", string.Empty);
+        }
+    }
+
+    private Task SetInitialStopAsync() =>
+        _trade is null ? Task.CompletedTask : RunAsync(new SetInitialStopCommand(_trade.Id, _initialStopInput, _trade.Version), _initialStopInput is null ? "Stop cleared." : "Initial stop saved.", "stop");
+
+    private Task MoveStopAsync() =>
+        _trade is null ? Task.CompletedTask : RunAsync(new MoveStopCommand(_trade.Id, _moveStopInput ?? 0m, _trade.Version), "Stop moved.", "move");
+
+    private Task UndoStopAsync() =>
+        _trade is null ? Task.CompletedTask : RunAsync(new UndoStopMoveCommand(_trade.Id, _trade.Version), "Last stop move undone.", "move");
+
+    private Task SaveTargetsAsync() =>
+        _trade is null ? Task.CompletedTask : RunAsync(new SetTradeTargetsCommand(_trade.Id, _targets.Select(r => r.ToRow()).ToList(), _trade.Version), "Targets saved.", "targets");
+
+    private Task SaveDetailsAsync()
+    {
+        if (_trade is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        // Only a style the user picked is sent; otherwise the automatic style stays automatic.
+        TradeStyle? style = _style != _trade.Style ? _style : null;
+        return RunAsync(new UpdateTradeDetailsCommand(_trade.Id, style, _plannedEntry, _setup, _notes, _rating == 0 ? null : _rating, _trade.Version), "Details saved.", "details");
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_trade is null)
+        {
+            return;
+        }
+
+        var confirmed = await DialogService.ShowMessageBoxAsync("Delete trade", $"Delete {_trade.Symbol}? You can restore it from Show deleted on the Trades page.", yesText: "Delete", cancelText: "Cancel");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await Dispatcher.Send(new DeleteTradeCommand(_trade.Id, _trade.Version));
+            Snackbar.Add($"Deleted {_trade.Symbol}.", Severity.Success);
+            Navigation.NavigateTo("/trades");
+        }
+        catch (NotFoundException)
+        {
+            Snackbar.Add(TradeMessages.NotFound, Severity.Warning);
+            await LoadAsync();
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RunAsync(IRequest<Unit> command, string success, string section)
+    {
+        _busy = true;
+        _errors = new Dictionary<string, string[]>();
+        _errorSection = section;
+        var reload = true;
+        try
+        {
+            await Dispatcher.Send(command);
+            Snackbar.Add(success, Severity.Success);
+        }
+        catch (RequestValidationException ex)
+        {
+            _errors = ex.Errors;
+            reload = false;
+        }
+        catch (NotFoundException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (reload)
+        {
+            await LoadAsync();
+        }
+    }
+}

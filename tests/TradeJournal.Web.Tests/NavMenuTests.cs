@@ -30,6 +30,8 @@ public sealed class NavMenuTests : BunitContext, IAsyncLifetime
         cut.Markup.Should().NotContain("Audit trail");
         cut.FindAll("a[href='/settings']").Should().ContainSingle();
         cut.FindAll("a[href='/portfolios']").Should().ContainSingle();
+        cut.FindAll("a[href='/trades']").Should().ContainSingle().Which.TextContent.Should().Contain("Trades");
+        cut.Markup.IndexOf("Portfolios", StringComparison.Ordinal).Should().BeLessThan(cut.Markup.IndexOf(">Trades<", StringComparison.Ordinal));
         cut.Markup.IndexOf("Portfolios", StringComparison.Ordinal).Should().BeLessThan(cut.Markup.IndexOf(">Settings<", StringComparison.Ordinal));
     }
 
@@ -56,5 +58,6 @@ public sealed class NavMenuTests : BunitContext, IAsyncLifetime
         cut.FindAll("a[href^='/admin']").Should().BeEmpty();
         cut.FindAll("a[href='/settings']").Should().BeEmpty();
         cut.FindAll("a[href='/portfolios']").Should().BeEmpty();
+        cut.FindAll("a[href='/trades']").Should().BeEmpty();
     }
 }
