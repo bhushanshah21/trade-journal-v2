@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using TradeJournal.Application;
 using TradeJournal.Domain.Auditing;
 using TradeJournal.Domain.Users;
@@ -118,7 +119,14 @@ public sealed class TestHost : IAsyncDisposable
         return await query.OrderBy(e => e.Id).ToListAsync();
     }
 
-    public async ValueTask DisposeAsync() => await Services.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await Services.DisposeAsync();
+
+        // Every test has its own database, so its idle pooled connections would otherwise pile up until the server's
+        // connection limit is reached. Tests in the collection run one at a time, so clearing every pool is safe.
+        NpgsqlConnection.ClearAllPools();
+    }
 }
 
 public sealed class ListLoggerProvider : ILoggerProvider
