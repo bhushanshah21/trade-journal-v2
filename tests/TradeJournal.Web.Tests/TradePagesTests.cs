@@ -156,6 +156,19 @@ public sealed class TradePagesTests : WebTestContext
     }
 
     [Fact]
+    public void Without_a_stop_the_trade_page_says_no_stop_for_r_and_risk()
+    {
+        var trade = SeedClosedTrade(withStop: false);
+
+        var cut = RenderDetail(trade.Id).Page;
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=metric-net-pnl]").TextContent.Should().Be("990.00"));
+        cut.Find("[data-testid=metric-r]").TextContent.Should().Be("No stop");
+        cut.Find("[data-testid=metric-risk-percent]").TextContent.Should().Be("No stop");
+        cut.Find("[data-testid=metric-risk]").TextContent.Should().Be("No stop");
+    }
+
+    [Fact]
     public void With_hiding_on_the_trade_page_says_hidden_and_the_quantities_are_not_in_the_markup()
     {
         var trade = SeedClosedTrade(quantity: 13579m, fees: 3.21m);
@@ -243,12 +256,16 @@ public sealed class TradePagesTests : WebTestContext
         return (provider, page);
     }
 
-    private Trade SeedClosedTrade(decimal quantity = 100m, decimal fees = 5m, bool moveStop = false)
+    private Trade SeedClosedTrade(decimal quantity = 100m, decimal fees = 5m, bool moveStop = false, bool withStop = true)
     {
         var portfolio = Portfolios.Seed(UserId, balance: 25_000m);
         var trade = NewTrade(portfolio.Id);
         trade.AddFill(FillSide.Buy, Quantity.Create(quantity), Price.Create(100m), fees, T0, T0);
-        trade.SetInitialStop(Price.Create(95m), T0);
+        if (withStop)
+        {
+            trade.SetInitialStop(Price.Create(95m), T0);
+        }
+
         if (moveStop)
         {
             trade.MoveStop(Price.Create(98m), T0.AddMinutes(30));

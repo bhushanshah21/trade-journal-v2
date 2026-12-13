@@ -177,6 +177,22 @@ public sealed class TradeRequestTests
     }
 
     [Fact]
+    public async Task With_hiding_on_an_exit_of_half_the_position_stores_the_right_quantity_without_showing_it()
+    {
+        var (app, portfolioId) = Setup(hide: true);
+        var id = await app.Dispatcher.Send(Planned(portfolioId, fill: new FirstFillInput(150m, 100m, 1m, T0)));
+        var version = (await app.Dispatcher.Send(new GetMyTradeQuery(id))).Version;
+
+        await app.Dispatcher.Send(new AddFillCommand(id, FillSide.Sell, null, 50m, 110m, 1m, T0.AddHours(1), version));
+
+        app.Trades.Items.Single().Fills.Should().ContainSingle(f => f.Side == FillSide.Sell).Which.Quantity.Should().Be(75m);
+        var trade = await app.Dispatcher.Send(new GetMyTradeQuery(id));
+        trade.Status.Should().Be(TradeStatus.Open);
+        trade.Fills.Should().OnlyContain(f => f.Quantity == null && f.Fees == null);
+        trade.Metrics.OpenQuantity.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_stale_version_is_refused_as_changed_somewhere_else()
     {
         var (app, portfolioId) = Setup();
@@ -187,6 +203,32 @@ public sealed class TradeRequestTests
         await FluentActions.Awaiting(() => app.Dispatcher.Send(new UpdateTradeDetailsCommand(id, null, 100m, "Other tab", null, 3, stale)))
             .Should().ThrowAsync<ConcurrencyException>().WithMessage(TradeMessages.ChangedElsewhere);
         app.Trades.Items.Single().Setup.Should().Be("Pullback");
+    }
+
+    [Theory]
+    [InlineData("details")]
+    [InlineData("fill")]
+    [InlineData("stop")]
+    [InlineData("targets")]
+    public async Task A_second_tab_is_refused_for_every_kind_of_change(string change)
+    {
+        var (app, portfolioId) = Setup();
+        var id = await app.Dispatcher.Send(Planned(portfolioId, fill: new FirstFillInput(100m, 100m, 0m, T0)));
+        var stale = (await app.Dispatcher.Send(new GetMyTradeQuery(id))).Version;
+        await app.Dispatcher.Send(new UpdateTradeDetailsCommand(id, null, 100m, "First tab", null, 3, stale));
+        var before = (await app.Dispatcher.Send(new GetMyTradeQuery(id))).Version;
+        var fillId = app.Trades.Items.Single().Fills.Single().Id;
+
+        Func<Task> act = change switch
+        {
+            "details" => () => app.Dispatcher.Send(new UpdateTradeDetailsCommand(id, null, 100m, "Second tab", null, 3, stale)),
+            "fill" => () => app.Dispatcher.Send(new UpdateFillCommand(id, fillId, FillSide.Buy, null, 99m, null, T0, stale)),
+            "stop" => () => app.Dispatcher.Send(new MoveStopCommand(id, 97m, stale)),
+            _ => () => app.Dispatcher.Send(new SetTradeTargetsCommand(id, [new TargetRow(1, 130m, 100m)], stale)),
+        };
+
+        await act.Should().ThrowAsync<ConcurrencyException>().WithMessage(TradeMessages.ChangedElsewhere);
+        (await app.Dispatcher.Send(new GetMyTradeQuery(id))).Version.Should().Be(before);
     }
 
     [Fact]

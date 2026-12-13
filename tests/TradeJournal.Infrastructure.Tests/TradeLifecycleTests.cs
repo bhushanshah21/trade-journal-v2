@@ -120,6 +120,28 @@ public sealed class TradeLifecycleTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task Closing_on_the_next_new_york_date_makes_an_automatic_style_swing_with_an_audit_update()
+    {
+        await using var host = await TestHost.CreateAsync(fixture);
+        var owner = await host.CreateUserAsync("owner@example.com", roles: Roles.User);
+        var portfolioId = await SendAsync(host, owner, new CreatePortfolioCommand("Main", "USD", 25_000m));
+        var sameDay = await SendAsync(host, owner, Planned(portfolioId, new FirstFillInput(100m, 100m, 0m, T0)));
+        var nextDay = await SendAsync(host, owner, Planned(portfolioId, new FirstFillInput(100m, 100m, 0m, T0)));
+
+        await SendAsync(host, owner, new AddFillCommand(sameDay, FillSide.Sell, null, 100m, 105m, 0m, T0.AddHours(5), (await SendAsync(host, owner, new GetMyTradeQuery(sameDay))).Version));
+        await SendAsync(host, owner, new AddFillCommand(nextDay, FillSide.Sell, null, 100m, 105m, 0m, T0.AddDays(1), (await SendAsync(host, owner, new GetMyTradeQuery(nextDay))).Version), "corr-swing");
+
+        (await SendAsync(host, owner, new GetMyTradeQuery(sameDay))).Style.Should().Be(TradeStyle.Day);
+        var swing = await SendAsync(host, owner, new GetMyTradeQuery(nextDay));
+        swing.Style.Should().Be(TradeStyle.Swing);
+        swing.StyleSetByUser.Should().BeFalse();
+        var update = (await TradeAuditAsync(host)).Single(r => r.CorrelationId == "corr-swing" && r.EntityType == nameof(Trade));
+        update.Action.Should().Be(AuditAction.Update);
+        update.BeforeJson.Compact().Should().Contain("\"Style\":\"Day\"");
+        update.AfterJson.Compact().Should().Contain("\"Style\":\"Swing\"").And.Contain("\"Status\":\"Closed\"");
+    }
+
+    [Fact]
     public async Task Stop_moves_and_undo_are_audited_and_the_history_is_kept()
     {
         await using var host = await TestHost.CreateAsync(fixture);
