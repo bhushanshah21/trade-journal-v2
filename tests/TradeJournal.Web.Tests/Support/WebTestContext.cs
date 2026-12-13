@@ -5,6 +5,7 @@ using TradeJournal.Application.Auditing;
 using TradeJournal.Application.Portfolios;
 using TradeJournal.Application.Preferences;
 using TradeJournal.Application.Settings;
+using TradeJournal.Application.Trades;
 using TradeJournal.Application.Users;
 using TradeJournal.Web.Infrastructure;
 
@@ -26,6 +27,7 @@ public abstract class WebTestContext : BunitContext, IAsyncLifetime
         Services.AddSingleton<IAuditQueryService>(Audit);
         Services.AddSingleton<IUserAdminService>(new NoUsers());
         Services.AddSingleton<IPortfolioRepository>(Portfolios);
+        Services.AddSingleton<ITradeRepository>(Trades);
         Services.AddSingleton<IDateTimeProvider>(Clock);
         Services.AddSingleton<IMoneyFieldCatalog>(new ReflectionMoneyFieldCatalog([typeof(WebTestContext).Assembly]));
         Services.AddScoped<BrowserTime>();
@@ -41,6 +43,8 @@ public abstract class WebTestContext : BunitContext, IAsyncLifetime
     protected InMemoryAudit Audit { get; } = new();
 
     protected InMemoryPortfolios Portfolios { get; } = new();
+
+    protected InMemoryTrades Trades { get; } = new();
 
     protected FakeClock Clock { get; } = new();
 

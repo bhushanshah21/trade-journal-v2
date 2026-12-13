@@ -6,6 +6,7 @@ using TradeJournal.Application.Auditing;
 using TradeJournal.Application.Authorization;
 using TradeJournal.Application.Messaging;
 using TradeJournal.Application.Portfolios;
+using TradeJournal.Application.Trades;
 using TradeJournal.Application.Validation;
 using TradeJournal.Domain.Auditing;
 
@@ -35,6 +36,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IMoneyFieldCatalog>(_ => new ReflectionMoneyFieldCatalog([typeof(IAuditable).Assembly]));
         services.AddScoped<AuditRedactor>();
         services.AddScoped<PortfolioMapper>();
+        services.AddScoped<TradeMapper>();
 
         return services;
     }
