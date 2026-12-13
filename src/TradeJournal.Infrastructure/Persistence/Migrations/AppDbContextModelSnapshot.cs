@@ -362,6 +362,285 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TradeJournal.Domain.Trades.Trade", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at_utc");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
+
+                    b.Property<Guid?>("DeletedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by_user_id");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("Instrument")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("instrument");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTimeOffset?>("OpenedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at_utc");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<decimal?>("PlannedEntryPrice")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("planned_entry_price");
+
+                    b.Property<Guid>("PortfolioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("portfolio_id");
+
+                    b.Property<short?>("Rating")
+                        .HasColumnType("smallint")
+                        .HasColumnName("rating");
+
+                    b.Property<string>("Setup")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("setup");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Style")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("style");
+
+                    b.Property<bool>("StyleSetByUser")
+                        .HasColumnType("boolean")
+                        .HasColumnName("style_set_by_user");
+
+                    b.Property<string>("Symbol")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("symbol");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_trades");
+
+                    b.HasIndex("PortfolioId")
+                        .HasDatabaseName("ix_trades_portfolio_id");
+
+                    b.HasIndex("OwnerUserId", "PortfolioId")
+                        .HasDatabaseName("ix_trades_owner_user_id_portfolio_id");
+
+                    b.HasIndex("OwnerUserId", "Status")
+                        .HasDatabaseName("ix_trades_owner_user_id_status");
+
+                    b.HasIndex("OwnerUserId", "Symbol")
+                        .HasDatabaseName("ix_trades_owner_user_id_symbol");
+
+                    b.ToTable("trades", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_trades_planned_entry_positive", "planned_entry_price IS NULL OR planned_entry_price > 0");
+
+                            t.HasCheckConstraint("ck_trades_rating_range", "rating IS NULL OR rating BETWEEN 1 AND 5");
+                        });
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Trades.TradeFill", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTimeOffset>("ExecutedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("executed_at_utc");
+
+                    b.Property<decimal>("Fees")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("fees");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("price");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<string>("Side")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("side");
+
+                    b.Property<Guid>("TradeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trade_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_trade_fills");
+
+                    b.HasIndex("TradeId", "ExecutedAtUtc")
+                        .HasDatabaseName("ix_trade_fills_trade_id_executed_at_utc");
+
+                    b.ToTable("trade_fills", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_trade_fills_fees_not_negative", "fees >= 0");
+
+                            t.HasCheckConstraint("ck_trade_fills_price_positive", "price > 0");
+
+                            t.HasCheckConstraint("ck_trade_fills_quantity_positive", "quantity > 0");
+                        });
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Trades.TradeStop", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("IsInitial")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_initial");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("price");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<DateTimeOffset>("SetAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("set_at_utc");
+
+                    b.Property<Guid>("TradeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trade_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_trade_stops");
+
+                    b.HasIndex("TradeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_trade_stops_trade_id_initial")
+                        .HasFilter("is_initial");
+
+                    b.ToTable("trade_stops", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_trade_stops_price_positive", "price > 0");
+                        });
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Trades.TradeTarget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<short>("Number")
+                        .HasColumnType("smallint")
+                        .HasColumnName("number");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<decimal>("Percent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("percent");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("price");
+
+                    b.Property<Guid>("TradeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trade_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_trade_targets");
+
+                    b.HasIndex("TradeId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_trade_targets_trade_id_number");
+
+                    b.ToTable("trade_targets", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_trade_targets_number_range", "number BETWEEN 1 AND 10");
+
+                            t.HasCheckConstraint("ck_trade_targets_percent_range", "percent > 0 AND percent <= 100");
+
+                            t.HasCheckConstraint("ck_trade_targets_price_positive", "price > 0");
+                        });
+                });
+
             modelBuilder.Entity("TradeJournal.Domain.Users.UserPreferences", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -528,6 +807,53 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_portfolios_users_owner_user_id");
                 });
 
+            modelBuilder.Entity("TradeJournal.Domain.Trades.Trade", b =>
+                {
+                    b.HasOne("TradeJournal.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_trades_users_owner_user_id");
+
+                    b.HasOne("TradeJournal.Domain.Portfolios.Portfolio", null)
+                        .WithMany()
+                        .HasForeignKey("PortfolioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_trades_portfolios_portfolio_id");
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Trades.TradeFill", b =>
+                {
+                    b.HasOne("TradeJournal.Domain.Trades.Trade", null)
+                        .WithMany("Fills")
+                        .HasForeignKey("TradeId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_trade_fills_trades_trade_id");
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Trades.TradeStop", b =>
+                {
+                    b.HasOne("TradeJournal.Domain.Trades.Trade", null)
+                        .WithMany("Stops")
+                        .HasForeignKey("TradeId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_trade_stops_trades_trade_id");
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Trades.TradeTarget", b =>
+                {
+                    b.HasOne("TradeJournal.Domain.Trades.Trade", null)
+                        .WithMany("Targets")
+                        .HasForeignKey("TradeId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_trade_targets_trades_trade_id");
+                });
+
             modelBuilder.Entity("TradeJournal.Domain.Users.UserPreferences", b =>
                 {
                     b.HasOne("TradeJournal.Infrastructure.Identity.AppUser", null)
@@ -536,6 +862,15 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_user_preferences_users_user_id");
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Trades.Trade", b =>
+                {
+                    b.Navigation("Fills");
+
+                    b.Navigation("Stops");
+
+                    b.Navigation("Targets");
                 });
 #pragma warning restore 612, 618
         }

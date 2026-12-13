@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -31,7 +32,8 @@ public sealed class AuditSaveChangesInterceptor(ICurrentUser currentUser, IDateT
     internal const string UserEntityType = "User";
     internal const string UserRoleEntityType = "UserRole";
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
+    // Enums are written by name (for example "Long", "Buy") so audit rows read the same as the database.
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false, Converters = { new JsonStringEnumConverter() } };
 
     private readonly ConditionalWeakTable<DbContext, SaveState> _states = new();
 

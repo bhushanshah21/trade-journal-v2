@@ -30,6 +30,14 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>
 
     public DbSet<Domain.Portfolios.Portfolio> Portfolios => Set<Domain.Portfolios.Portfolio>();
 
+    public DbSet<Domain.Trades.Trade> Trades => Set<Domain.Trades.Trade>();
+
+    public DbSet<Domain.Trades.TradeFill> TradeFills => Set<Domain.Trades.TradeFill>();
+
+    public DbSet<Domain.Trades.TradeStop> TradeStops => Set<Domain.Trades.TradeStop>();
+
+    public DbSet<Domain.Trades.TradeTarget> TradeTargets => Set<Domain.Trades.TradeTarget>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
