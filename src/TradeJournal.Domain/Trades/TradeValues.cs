@@ -1,11 +1,10 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using TradeJournal.Domain.Common;
 
 namespace TradeJournal.Domain.Trades;
 
 /// <summary>A ticker symbol: trimmed, upper-cased, 1 to 12 letters, digits, '.' or '-' (for example BRK.B).</summary>
-public sealed partial record Symbol
+public sealed record Symbol
 {
     public const int MaxLength = 12;
 
@@ -30,15 +29,14 @@ public sealed partial record Symbol
             return $"Symbol can't be longer than {MaxLength} characters.";
         }
 
-        return Pattern().IsMatch(normalized) ? null : "Symbol can only have letters, digits, '.' and '-'.";
+        return normalized.All(IsAllowed) ? null : "Symbol can only have letters, digits, '.' and '-'.";
     }
 
     public static string Normalize(string? value) => (value ?? string.Empty).Trim().ToUpperInvariant();
 
     public override string ToString() => Value;
 
-    [GeneratedRegex("^[A-Z0-9.-]+$", RegexOptions.CultureInvariant)]
-    private static partial Regex Pattern();
+    private static bool IsAllowed(char c) => c is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '.' or '-';
 }
 
 /// <summary>A share quantity: more than 0, at most 1,000,000,000, up to 4 decimal places (fractional shares).</summary>
