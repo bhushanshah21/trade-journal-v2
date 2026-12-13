@@ -1,0 +1,78 @@
+using System.Globalization;
+using MudBlazor;
+using TradeJournal.Domain.Portfolios;
+using TradeJournal.Domain.Trades;
+
+namespace TradeJournal.Web.Components.Pages.Trades;
+
+/// <summary>How trade figures are shown. Money the server withheld shows as "Hidden"; a figure that can't be worked out yet shows as a dash.</summary>
+public static class TradeFormat
+{
+    public const string Hidden = "Hidden";
+
+    public const string None = "—";
+
+    public const string NoStop = "No stop";
+
+    private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+
+    /// <summary>A money amount in the currency's decimal places; "Hidden" when amounts are hidden and the server sent none.</summary>
+    public static string Money(decimal? amount, string currencyCode, bool amountsHidden)
+    {
+        if (amount is not { } value)
+        {
+            return amountsHidden ? Hidden : None;
+        }
+
+        var places = Currency.TryFromCode(currencyCode, out var currency) ? currency.MinorUnits : 2;
+        return value.ToString("N" + places.ToString(Invariant), Invariant);
+    }
+
+    /// <summary>A share count; "Hidden" when amounts are hidden and the server sent none.</summary>
+    public static string Shares(decimal? quantity, bool amountsHidden) =>
+        quantity is { } q ? q.ToString("#,0.####", Invariant) : amountsHidden ? Hidden : None;
+
+    public static string Price(decimal? price) => price is { } p ? p.ToString("#,0.00##", Invariant) : None;
+
+    public static string Percent(decimal? percent) => percent is { } p ? p.ToString("0.00", Invariant) + "%" : None;
+
+    /// <summary>An R multiple, or "No stop" when the trade has no stop to measure risk against.</summary>
+    public static string R(decimal? r, bool hasStop) => r is { } v ? v.ToString("0.0#", Invariant) + "R" : hasStop ? None : NoStop;
+
+    /// <summary>Risk % needs a stop too.</summary>
+    public static string RiskPercent(decimal? percent, bool hasStop) => percent is not null ? Percent(percent) : hasStop ? None : NoStop;
+
+    public static string Holding(TimeSpan? span)
+    {
+        if (span is not { } s)
+        {
+            return None;
+        }
+
+        if (s.TotalDays >= 1)
+        {
+            return string.Create(Invariant, $"{(int)s.TotalDays}d {s.Hours}h");
+        }
+
+        return s.TotalHours >= 1 ? string.Create(Invariant, $"{(int)s.TotalHours}h {s.Minutes}m") : string.Create(Invariant, $"{Math.Max(0, (int)s.TotalMinutes)}m");
+    }
+
+    public static string Direction(TradeDirection direction) => direction == TradeDirection.Long ? "Long" : "Short";
+
+    public static Color StatusColor(TradeStatus status) => status switch
+    {
+        TradeStatus.Open => Color.Info,
+        TradeStatus.Closed => Color.Default,
+        _ => Color.Secondary,
+    };
+
+    public static Color PnlColor(decimal? value) => value switch
+    {
+        > 0m => Color.Success,
+        < 0m => Color.Error,
+        _ => Color.Default,
+    };
+
+    /// <summary>Text for a number field, or empty.</summary>
+    public static string Input(decimal? value) => value?.ToString(Invariant) ?? string.Empty;
+}

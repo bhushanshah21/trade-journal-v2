@@ -1,0 +1,79 @@
+@* The targets table: one row per target with price and %, the running total, and an error over 100%. *@
+<MudSimpleTable Dense="true" Elevation="0" data-testid="targets-table">
+    <thead>
+        <tr>
+            <th>Target</th>
+            <th>Price</th>
+            <th>% of position</th>
+            @if (PlannedR is not null)
+            {
+                <th>Planned R</th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var row in Rows)
+        {
+            <tr data-testid="target-row">
+                <td>T@(row.Number)</td>
+                <td>
+                    <MudNumericField T="decimal?" Value="row.Price" ValueChanged="@(v => OnPriceChanged(row, v))" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     HideSpinButtons="true" Disabled="Disabled"
+                                     UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = $"target-price-{row.Number}" })" />
+                </td>
+                <td>
+                    <MudNumericField T="decimal?" Value="row.Percent" ValueChanged="@(v => OnPercentChanged(row, v))" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     HideSpinButtons="true" Adornment="Adornment.End" AdornmentText="%" Disabled="Disabled"
+                                     UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = $"target-percent-{row.Number}" })" />
+                </td>
+                @if (PlannedR is not null)
+                {
+                    <td data-testid="@($"target-r-{row.Number}")">@(PlannedR.TryGetValue(row.Number, out var r) && r is { } value ? TradeFormat.R(value, true) : TradeFormat.None)</td>
+                }
+            </tr>
+        }
+    </tbody>
+</MudSimpleTable>
+<MudStack Row="true" Justify="Justify.SpaceBetween" Class="mt-1">
+    <MudText Typo="Typo.body2" Color="@(Total > 100m ? Color.Error : Color.Default)" data-testid="targets-total">Total: @TradeFormat.Percent(Total)</MudText>
+    @if (Total > 100m)
+    {
+        <MudText Typo="Typo.body2" Color="Color.Error" data-testid="targets-over">Target %s can't add up to more than 100%.</MudText>
+    }
+</MudStack>
+@if (!string.IsNullOrEmpty(Error))
+{
+    <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2" data-testid="targets-error">@Error</MudAlert>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public List<TargetRowModel> Rows { get; set; } = [];
+
+    /// <summary>Planned R per target number from the server, or null to hide the column.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<int, decimal?>? PlannedR { get; set; }
+
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    private decimal Total => TargetRowModel.Total(Rows);
+
+    private Task OnPriceChanged(TargetRowModel row, decimal? value)
+    {
+        row.Price = value;
+        return Changed.InvokeAsync();
+    }
+
+    private Task OnPercentChanged(TargetRowModel row, decimal? value)
+    {
+        row.Percent = value;
+        return Changed.InvokeAsync();
+    }
+}

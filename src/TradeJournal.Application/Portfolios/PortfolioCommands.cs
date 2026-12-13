@@ -2,6 +2,7 @@ using FluentValidation;
 using TradeJournal.Application.Abstractions;
 using TradeJournal.Application.Exceptions;
 using TradeJournal.Application.Messaging;
+using TradeJournal.Application.Trades;
 using TradeJournal.Domain.Common;
 using TradeJournal.Domain.Portfolios;
 
@@ -70,7 +71,7 @@ public sealed class UpdatePortfolioValidator : AbstractValidator<UpdatePortfolio
     }
 }
 
-public sealed class UpdatePortfolioHandler(ICurrentUser currentUser, IPortfolioRepository portfolios, IDateTimeProvider clock)
+public sealed class UpdatePortfolioHandler(ICurrentUser currentUser, IPortfolioRepository portfolios, ITradeRepository trades, IDateTimeProvider clock)
     : IRequestHandler<UpdatePortfolioCommand, Unit>
 {
     public async Task<Unit> Handle(UpdatePortfolioCommand request, CancellationToken cancellationToken)
@@ -88,6 +89,12 @@ public sealed class UpdatePortfolioHandler(ICurrentUser currentUser, IPortfolioR
             throw new BusinessRuleException(PortfolioMessages.DuplicateName(existing));
         }
 
+        if (!string.Equals(portfolio.CurrencyCode, currency.Code, StringComparison.Ordinal)
+            && await trades.PortfolioHasTradesAsync(portfolio.Id, includeDeleted: true, cancellationToken).ConfigureAwait(false))
+        {
+            throw new BusinessRuleException(TradeMessages.CurrencyLocked);
+        }
+
         var changed = PortfolioRules.Domain(() => portfolio.Edit(name, currency, request.StartingBalance, clock.UtcNow));
         if (changed)
         {
@@ -101,7 +108,7 @@ public sealed class UpdatePortfolioHandler(ICurrentUser currentUser, IPortfolioR
 /// <summary>Soft-deletes one of the signed-in user's portfolios. It can be restored later.</summary>
 public sealed record DeletePortfolioCommand(Guid Id, uint Version) : IRequest<Unit>;
 
-public sealed class DeletePortfolioHandler(ICurrentUser currentUser, IPortfolioRepository portfolios, IDateTimeProvider clock)
+public sealed class DeletePortfolioHandler(ICurrentUser currentUser, IPortfolioRepository portfolios, ITradeRepository trades, IDateTimeProvider clock)
     : IRequestHandler<DeletePortfolioCommand, Unit>
 {
     public async Task<Unit> Handle(DeletePortfolioCommand request, CancellationToken cancellationToken)
@@ -111,6 +118,11 @@ public sealed class DeletePortfolioHandler(ICurrentUser currentUser, IPortfolioR
         var portfolio = await portfolios.GetForUpdateAsync(request.Id, owner, includeDeleted: false, cancellationToken).ConfigureAwait(false)
             ?? throw new NotFoundException(PortfolioMessages.NotFound);
         PortfolioRules.EnsureVersion(portfolio, request.Version);
+
+        if (await trades.PortfolioHasTradesAsync(portfolio.Id, includeDeleted: false, cancellationToken).ConfigureAwait(false))
+        {
+            throw new BusinessRuleException(TradeMessages.PortfolioHasTrades);
+        }
 
         PortfolioRules.Domain(() => portfolio.Delete(owner, clock.UtcNow));
         await portfolios.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

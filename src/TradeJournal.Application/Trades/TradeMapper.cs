@@ -1,0 +1,148 @@
+using TradeJournal.Application.Abstractions;
+using TradeJournal.Application.Portfolios;
+using TradeJournal.Application.Preferences;
+using TradeJournal.Application.Settings;
+using TradeJournal.Domain.Portfolios;
+using TradeJournal.Domain.Settings;
+using TradeJournal.Domain.Trades;
+
+namespace TradeJournal.Application.Trades;
+
+/// <summary>
+/// The one place trade DTOs are built. Reads the signed-in user's hide-$ preference once per call, runs
+/// <see cref="TradeCalculator"/> with the portfolio's starting balance, and nulls every money field when hiding is on.
+/// The starting balance itself is never sent.
+/// </summary>
+public sealed class TradeMapper(
+    ICurrentUser currentUser,
+    IUserPreferencesRepository preferences,
+    IPortfolioRepository portfolios,
+    IAppSettingsRepository settings,
+    IDateTimeProvider clock)
+{
+    public async Task<IReadOnlyList<TradeSummaryDto>> ToSummariesAsync(IReadOnlyList<Trade> trades, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(trades);
+        var hide = await AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
+        var owned = await PortfoliosAsync(cancellationToken).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        return trades.Select(t =>
+        {
+            var portfolio = owned.GetValueOrDefault(t.PortfolioId);
+            var metrics = TradeCalculator.Calculate(t, portfolio?.StartingBalance, now);
+            return new TradeSummaryDto(
+                t.Id,
+                t.PortfolioId,
+                portfolio?.Name ?? string.Empty,
+                portfolio?.CurrencyCode ?? Currency.Default.Code,
+                t.Symbol,
+                t.Direction,
+                t.Style,
+                t.Status,
+                t.CreatedAtUtc,
+                t.OpenedAtUtc,
+                t.ClosedAtUtc,
+                Map(metrics, hide),
+                t.IsDeleted,
+                hide,
+                t.Version);
+        }).ToList();
+    }
+
+    public async Task<TradeDetailDto> ToDetailAsync(Trade trade, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(trade);
+        var hide = await AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
+        var owned = await PortfoliosAsync(cancellationToken).ConfigureAwait(false);
+        var setting = await TargetCountAsync(settings, cancellationToken).ConfigureAwait(false);
+        var portfolio = owned.GetValueOrDefault(trade.PortfolioId);
+        var metrics = TradeCalculator.Calculate(trade, portfolio?.StartingBalance, clock.UtcNow);
+        var activeStopId = trade.ActiveStop?.Id;
+        var entrySide = trade.EntrySide;
+
+        return new TradeDetailDto(
+            trade.Id,
+            trade.PortfolioId,
+            portfolio?.Name ?? string.Empty,
+            portfolio?.CurrencyCode ?? Currency.Default.Code,
+            trade.Instrument,
+            trade.Symbol,
+            trade.Direction,
+            trade.Style,
+            trade.StyleSetByUser,
+            trade.Status,
+            trade.PlannedEntryPrice,
+            trade.Setup,
+            trade.Notes,
+            trade.Rating,
+            trade.CreatedAtUtc,
+            trade.UpdatedAtUtc,
+            trade.OpenedAtUtc,
+            trade.ClosedAtUtc,
+            trade.Fills.Select(f => new FillDto(
+                f.Id,
+                f.Side,
+                f.Side == entrySide,
+                hide ? null : f.Quantity,
+                f.Price,
+                hide ? null : f.Fees,
+                f.ExecutedAtUtc)).ToList(),
+            trade.Stops.Select(s => new StopDto(s.Id, s.Price, s.SetAtUtc, s.IsInitial, s.Id == activeStopId)).ToList(),
+            metrics.Targets.Select(x => new TargetDto(x.Number, x.Price, x.Percent, x.PlannedR)).ToList(),
+            trade.AllowedTargetRows(setting),
+            Map(metrics, hide),
+            trade.IsDeleted,
+            hide,
+            trade.Version);
+    }
+
+    /// <summary>The signed-in user's hide-$ setting. Fails closed: with no known user, amounts are hidden.</summary>
+    public async Task<bool> AmountsHiddenAsync(CancellationToken cancellationToken)
+    {
+        if (currentUser.UserId is not { } userId)
+        {
+            return true;
+        }
+
+        return await preferences.GetHideDollarAmountsAsync(userId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The admin setting for the number of target rows (1 to 10, default 3).</summary>
+    public static async Task<int> TargetCountAsync(IAppSettingsRepository settings, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var stored = await settings.GetValueAsync(AppSettingKeys.TradeTargetCount, cancellationToken).ConfigureAwait(false);
+        return TradeTargetCount.FromStoredValue(stored).Value;
+    }
+
+    internal static TradeMetricsDto Map(TradeMetrics m, bool hide) => new(
+        OpenQuantity: hide || !m.HasFills ? null : m.OpenQuantity,
+        AverageEntry: m.AverageEntry,
+        AverageExit: m.AverageExit,
+        TotalEntryCost: hide || !m.HasFills ? null : m.TotalEntryCost,
+        GrossPnl: hide || !m.HasFills ? null : m.GrossPnl,
+        TotalFees: hide || !m.HasFills ? null : m.TotalFees,
+        NetPnl: hide || !m.HasFills ? null : m.NetPnl,
+        PnlPercent: m.PnlPercent,
+        AccountPercent: m.AccountPercent,
+        InitialStop: m.InitialStop,
+        ActiveStop: m.ActiveStop,
+        InitialRisk: hide ? null : m.InitialRisk,
+        RMultiple: m.RMultiple,
+        RiskPercent: m.RiskPercent,
+        PositionSizePercent: m.PositionSizePercent,
+        HoldingTime: m.HoldingTime,
+        HasFills: m.HasFills,
+        HasStop: m.HasStop);
+
+    private async Task<Dictionary<Guid, Portfolio>> PortfoliosAsync(CancellationToken cancellationToken)
+    {
+        if (currentUser.UserId is not { } userId)
+        {
+            return [];
+        }
+
+        var items = await portfolios.ListForOwnerAsync(userId, includeDeleted: true, cancellationToken).ConfigureAwait(false);
+        return items.ToDictionary(p => p.Id);
+    }
+}

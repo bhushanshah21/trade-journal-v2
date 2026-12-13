@@ -1,0 +1,145 @@
+using Microsoft.EntityFrameworkCore;
+using TradeJournal.Application.Auditing;
+using TradeJournal.Application.Exceptions;
+using TradeJournal.Application.Trades;
+using TradeJournal.Domain.Trades;
+
+namespace TradeJournal.Infrastructure.Persistence;
+
+/// <summary>
+/// Reads use a short-lived, untracked context. A change runs in one unit of work: a context opened by
+/// <see cref="GetForUpdateAsync"/> or <see cref="Add"/> and closed by <see cref="SaveChangesAsync"/>, so a long-lived
+/// Blazor circuit never keeps stale tracked entities. Every read filters by owner.
+/// </summary>
+internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFactory) : ITradeRepository, IAsyncDisposable
+{
+    private AppDbContext? _unitOfWork;
+
+    public async Task<PagedResult<Trade>> ListForOwnerAsync(
+        Guid ownerUserId, TradeListFilter filter, int pageIndex, int pageSize, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var query = Owned(context, ownerUserId, filter.IncludeDeleted);
+
+        if (filter.PortfolioId is { } portfolioId)
+        {
+            query = query.Where(t => t.PortfolioId == portfolioId);
+        }
+
+        if (filter.Status is { } status)
+        {
+            query = query.Where(t => t.Status == status);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Symbol))
+        {
+            var symbol = Symbol.Normalize(filter.Symbol);
+            query = query.Where(t => t.Symbol.StartsWith(symbol));
+        }
+
+        if (filter.FromUtc is { } from)
+        {
+            query = query.Where(t => (t.OpenedAtUtc ?? t.CreatedAtUtc) >= from);
+        }
+
+        if (filter.ToUtc is { } to)
+        {
+            query = query.Where(t => (t.OpenedAtUtc ?? t.CreatedAtUtc) <= to);
+        }
+
+        var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+        var items = await query
+            .OrderByDescending(t => t.OpenedAtUtc ?? t.CreatedAtUtc)
+            .ThenByDescending(t => t.Id)
+            .Skip(pageIndex * pageSize)
+            .Take(pageSize)
+            .Include(t => t.Fills)
+            .Include(t => t.Stops)
+            .Include(t => t.Targets)
+            .AsSplitQuery()
+            .AsNoTracking()
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return new PagedResult<Trade>(items, total, pageIndex, pageSize);
+    }
+
+    public async Task<Trade?> GetForOwnerAsync(Guid id, Guid ownerUserId, bool includeDeleted, CancellationToken cancellationToken)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await WithChildren(Owned(context, ownerUserId, includeDeleted))
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == id, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<Trade?> GetForUpdateAsync(Guid id, Guid ownerUserId, bool includeDeleted, CancellationToken cancellationToken)
+    {
+        var context = await StartUnitOfWorkAsync(cancellationToken).ConfigureAwait(false);
+        return await WithChildren(Owned(context, ownerUserId, includeDeleted))
+            .SingleOrDefaultAsync(t => t.Id == id, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<bool> PortfolioHasTradesAsync(Guid portfolioId, bool includeDeleted, CancellationToken cancellationToken)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var trades = includeDeleted ? context.Trades.IgnoreQueryFilters() : context.Trades;
+        return await trades.AnyAsync(t => t.PortfolioId == portfolioId, cancellationToken).ConfigureAwait(false);
+    }
+
+    public void Add(Trade trade)
+    {
+        ArgumentNullException.ThrowIfNull(trade);
+
+        // A new unit of work, so nothing left over from an earlier request that never saved is saved with it.
+        _unitOfWork?.Dispose();
+        _unitOfWork = contextFactory.CreateDbContext();
+        _unitOfWork.Trades.Add(trade);
+    }
+
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        var context = _unitOfWork ?? throw new InvalidOperationException("There is nothing to save: no trade was loaded for update or added.");
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ConcurrencyException(TradeMessages.ChangedElsewhere, ex);
+        }
+        finally
+        {
+            await EndUnitOfWorkAsync().ConfigureAwait(false);
+        }
+    }
+
+    public ValueTask DisposeAsync() => EndUnitOfWorkAsync();
+
+    /// <summary>The owner's trades; the query filter on deleted rows is lifted only here and only on request.</summary>
+    private static IQueryable<Trade> Owned(AppDbContext context, Guid ownerUserId, bool includeDeleted)
+    {
+        var query = includeDeleted ? context.Trades.IgnoreQueryFilters() : context.Trades;
+        return query.Where(t => t.OwnerUserId == ownerUserId);
+    }
+
+    private static IQueryable<Trade> WithChildren(IQueryable<Trade> query) =>
+        query.Include(t => t.Fills).Include(t => t.Stops).Include(t => t.Targets).AsSplitQuery();
+
+    private async Task<AppDbContext> StartUnitOfWorkAsync(CancellationToken cancellationToken)
+    {
+        await EndUnitOfWorkAsync().ConfigureAwait(false);
+        _unitOfWork = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return _unitOfWork;
+    }
+
+    private async ValueTask EndUnitOfWorkAsync()
+    {
+        if (_unitOfWork is { } context)
+        {
+            _unitOfWork = null;
+            await context.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+}

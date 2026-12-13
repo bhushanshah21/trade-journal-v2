@@ -1,0 +1,19 @@
+@* "New trade", or a link to create a portfolio first when the user has none. *@
+@if (HasPortfolios)
+{
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Href="/trades/new" data-testid="@TestId">New trade</MudButton>
+}
+else
+{
+    <MudTooltip Text="A trade belongs to a portfolio. Create one on the Portfolios page.">
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AccountBalanceWallet" Href="/portfolios" data-testid="@($"{TestId}-needs-portfolio")">Create a portfolio first</MudButton>
+    </MudTooltip>
+}
+
+@code {
+    [Parameter]
+    public bool HasPortfolios { get; set; }
+
+    [Parameter]
+    public string TestId { get; set; } = "new-trade";
+}

@@ -1,0 +1,270 @@
+@page "/trades/new"
+@attribute [Authorize]
+@using TradeJournal.Application.Abstractions
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Trades
+@using TradeJournal.Domain.Trades
+@using TradeJournal.Web.Infrastructure
+@inject IDispatcher Dispatcher
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject BrowserTime Time
+@inject IDateTimeProvider Clock
+
+<PageTitle>New trade</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">New trade</MudText>
+
+@if (_options is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_options.Portfolios.Count == 0)
+{
+    <MudPaper Class="pa-8 d-flex flex-column align-center" Elevation="1" data-testid="trade-needs-portfolio">
+        <MudText Typo="Typo.h6" Class="mb-2">Create a portfolio first</MudText>
+        <MudText Typo="Typo.body2" Class="mb-4">A trade belongs to a portfolio, which sets its currency and the balance that risk is measured against.</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/portfolios">Go to Portfolios</MudButton>
+    </MudPaper>
+}
+else
+{
+    <MudGrid Spacing="4">
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudStack Spacing="3">
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" sm="6">
+                            <MudSelect T="Guid?" Value="_portfolioId" ValueChanged="OnPortfolioChanged" Label="Portfolio" Variant="Variant.Outlined"
+                                       Error="@HasError("PortfolioId")" ErrorText="@ErrorFor("PortfolioId")" data-testid="trade-portfolio">
+                                @foreach (var portfolio in _options.Portfolios)
+                                {
+                                    <MudSelectItem T="Guid?" Value="@portfolio.Id">@portfolio.Name (@portfolio.CurrencyCode)</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudTextField T="string" @bind-Value="_symbol" Label="Symbol" Variant="Variant.Outlined" MaxLength="@Symbol.MaxLength"
+                                          Error="@HasError("Symbol")" ErrorText="@ErrorFor("Symbol")"
+                                          UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-symbol-input" })" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudText Typo="Typo.caption">Direction</MudText>
+                            <MudRadioGroup T="TradeDirection" Value="_direction" ValueChanged="OnDirectionChanged" data-testid="trade-direction">
+                                <MudRadio T="TradeDirection" Value="TradeDirection.Long" Color="Color.Primary">Long</MudRadio>
+                                <MudRadio T="TradeDirection" Value="TradeDirection.Short" Color="Color.Primary">Short</MudRadio>
+                            </MudRadioGroup>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudSelect T="TradeStyle?" @bind-Value="_style" Label="Style" Variant="Variant.Outlined" data-testid="trade-style"
+                                       HelperText="Automatic is Day, or Swing once the trade is held past a New York date.">
+                                <MudSelectItem T="TradeStyle?" Value="@((TradeStyle?)null)">Automatic</MudSelectItem>
+                                <MudSelectItem T="TradeStyle?" Value="@((TradeStyle?)TradeStyle.Day)">Day</MudSelectItem>
+                                <MudSelectItem T="TradeStyle?" Value="@((TradeStyle?)TradeStyle.Swing)">Swing</MudSelectItem>
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudNumericField T="decimal?" Value="_plannedEntry" ValueChanged="OnPlannedEntryChanged" Label="Planned entry" Variant="Variant.Outlined" HideSpinButtons="true"
+                                             Error="@HasError("PlannedEntryPrice")" ErrorText="@ErrorFor("PlannedEntryPrice")"
+                                             UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-planned-entry" })" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudNumericField T="decimal?" Value="_initialStop" ValueChanged="OnInitialStopChanged" Label="Initial stop" Variant="Variant.Outlined" HideSpinButtons="true"
+                                             Error="@HasError("InitialStop")" ErrorText="@ErrorFor("InitialStop")"
+                                             UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-initial-stop" })" />
+                        </MudItem>
+                    </MudGrid>
+
+                    <MudText Typo="Typo.h6">Targets</MudText>
+                    <TargetsEditor Rows="_targets" PlannedR="_plannedR" Error="@ErrorFor("Targets")" Changed="PreviewAsync" />
+
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" sm="8">
+                            <MudTextField T="string" @bind-Value="_setup" Label="Setup" Variant="Variant.Outlined" MaxLength="@TradeText.SetupMaxLength"
+                                          Error="@HasError("Setup")" ErrorText="@ErrorFor("Setup")"
+                                          UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-setup" })" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudText Typo="Typo.caption">Rating</MudText>
+                            <MudRating @bind-SelectedValue="_rating" data-testid="trade-rating" />
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudTextField T="string" @bind-Value="_notes" Label="Notes" Variant="Variant.Outlined" Lines="3" MaxLength="@TradeText.NotesMaxLength"
+                                          Error="@HasError("Notes")" ErrorText="@ErrorFor("Notes")"
+                                          UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-notes" })" />
+                        </MudItem>
+                    </MudGrid>
+
+                    <MudSwitch T="bool" Value="_entered" ValueChanged="OnEnteredChanged" Color="Color.Primary" Label="Entered already" data-testid="trade-entered" />
+                    @if (_entered)
+                    {
+                        <MudGrid Spacing="2" data-testid="first-fill">
+                            <MudItem xs="12" sm="4">
+                                <MudNumericField T="decimal?" Value="_fillQuantity" ValueChanged="OnFillQuantityChanged" Label="@(_direction == TradeDirection.Long ? "Shares bought" : "Shares sold short")"
+                                                 Variant="Variant.Outlined" HideSpinButtons="true" Error="@HasError("FirstFill.Quantity")" ErrorText="@ErrorFor("FirstFill.Quantity")"
+                                                 UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-quantity" })" />
+                            </MudItem>
+                            <MudItem xs="12" sm="4">
+                                <MudNumericField T="decimal?" Value="_fillPrice" ValueChanged="OnFillPriceChanged" Label="Price" Variant="Variant.Outlined" HideSpinButtons="true"
+                                                 Error="@HasError("FirstFill.Price")" ErrorText="@ErrorFor("FirstFill.Price")"
+                                                 UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-price" })" />
+                            </MudItem>
+                            <MudItem xs="12" sm="4">
+                                <MudNumericField T="decimal?" @bind-Value="_fillFees" Label="Fees" Variant="Variant.Outlined" HideSpinButtons="true"
+                                                 Error="@HasError("FirstFill.Fees")" ErrorText="@ErrorFor("FirstFill.Fees")"
+                                                 UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-fees" })" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6">
+                                <MudDatePicker @bind-Date="_fillDate" Label="Date" Variant="Variant.Outlined" Error="@HasError("FirstFill.ExecutedAtUtc")" ErrorText="@ErrorFor("FirstFill.ExecutedAtUtc")" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6">
+                                <MudTimePicker @bind-Time="_fillTime" Label="Time" Variant="Variant.Outlined" />
+                            </MudItem>
+                        </MudGrid>
+                    }
+                </MudStack>
+            </MudPaper>
+            <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-4">
+                <MudButton Href="/trades" data-testid="cancel-trade">Cancel</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-testid="save-trade">Save trade</MudButton>
+            </MudStack>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Elevation="1" data-testid="trade-preview">
+                <MudText Typo="Typo.h6" GutterBottom="true">Preview</MudText>
+                <MudSimpleTable Dense="true" Elevation="0">
+                    <tbody>
+                        <tr><td>Risk %</td><td data-testid="preview-risk">@(_preview?.RiskPercent is { } risk ? TradeFormat.Percent(risk) : _initialStop is null ? TradeFormat.NoStop : TradeFormat.None)</td></tr>
+                        <tr><td>Position size %</td><td data-testid="preview-size">@TradeFormat.Percent(_preview?.PositionSizePercent)</td></tr>
+                    </tbody>
+                </MudSimpleTable>
+                <MudText Typo="Typo.caption">Risk % and size % need a first fill; planned R per target shows in the targets table.</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private TradeFormOptions? _options;
+    private IReadOnlyDictionary<string, string[]> _errors = new Dictionary<string, string[]>();
+    private Guid? _portfolioId;
+    private string _symbol = string.Empty;
+    private TradeDirection _direction = TradeDirection.Long;
+    private TradeStyle? _style;
+    private decimal? _plannedEntry;
+    private decimal? _initialStop;
+    private List<TargetRowModel> _targets = [];
+    private IReadOnlyDictionary<int, decimal?>? _plannedR;
+    private string? _setup;
+    private string? _notes;
+    private int _rating;
+    private bool _entered;
+    private decimal? _fillQuantity;
+    private decimal? _fillPrice;
+    private decimal? _fillFees = 0m;
+    private DateTime? _fillDate;
+    private TimeSpan? _fillTime;
+    private TradePreviewDto? _preview;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Time.InitializeAsync();
+        _options = await Dispatcher.Send(new GetTradeFormOptionsQuery());
+        _targets = TargetRowModel.Rows(_options.TargetCount);
+        _portfolioId = _options.Portfolios.Count == 1 ? _options.Portfolios[0].Id : null;
+        var now = Time.ToLocal(Clock.UtcNow);
+        _fillDate = now.Date;
+        _fillTime = new TimeSpan(now.Hour, now.Minute, 0);
+    }
+
+    private bool HasError(string field) => _errors.ContainsKey(field);
+
+    private string? ErrorFor(string field) => _errors.TryGetValue(field, out var messages) ? string.Join(" ", messages) : null;
+
+    private Task OnPortfolioChanged(Guid? value) => Set(() => _portfolioId = value);
+
+    private Task OnDirectionChanged(TradeDirection value) => Set(() => _direction = value);
+
+    private Task OnPlannedEntryChanged(decimal? value) => Set(() => _plannedEntry = value);
+
+    private Task OnInitialStopChanged(decimal? value) => Set(() => _initialStop = value);
+
+    private Task OnEnteredChanged(bool value) => Set(() => _entered = value);
+
+    private Task OnFillQuantityChanged(decimal? value) => Set(() => _fillQuantity = value);
+
+    private Task OnFillPriceChanged(decimal? value) => Set(() => _fillPrice = value);
+
+    private async Task Set(Action apply)
+    {
+        apply();
+        await PreviewAsync();
+    }
+
+    private async Task PreviewAsync()
+    {
+        try
+        {
+            _preview = await Dispatcher.Send(new PreviewTradeQuery(
+                _portfolioId,
+                _plannedEntry,
+                _initialStop,
+                _targets.Select(t => t.ToRow()).ToList(),
+                _entered ? _fillQuantity : null,
+                _entered ? _fillPrice : null));
+            _plannedR = _preview.Targets.ToDictionary(t => t.Number, t => t.PlannedR);
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            _preview = null;
+            _plannedR = null;
+        }
+    }
+
+    private FirstFillInput? FirstFill()
+    {
+        if (!_entered)
+        {
+            return null;
+        }
+
+        var local = (_fillDate ?? DateTime.Today).Date + (_fillTime ?? TimeSpan.Zero);
+        return new FirstFillInput(_fillQuantity ?? 0m, _fillPrice ?? 0m, _fillFees ?? 0m, Time.LocalToUtc(local));
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _errors = new Dictionary<string, string[]>();
+        try
+        {
+            var id = await Dispatcher.Send(new CreateTradeCommand(
+                _portfolioId ?? Guid.Empty,
+                _symbol,
+                _direction,
+                _style,
+                _plannedEntry,
+                _initialStop,
+                _targets.Select(t => t.ToRow()).ToList(),
+                _setup,
+                _notes,
+                _rating == 0 ? null : _rating,
+                FirstFill()));
+            Snackbar.Add($"Saved {Symbol.Normalize(_symbol)}.", Severity.Success);
+            Navigation.NavigateTo($"/trades/{id}");
+        }
+        catch (RequestValidationException ex)
+        {
+            _errors = ex.Errors;
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

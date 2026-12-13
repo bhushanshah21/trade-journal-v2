@@ -58,14 +58,23 @@ internal sealed class AuditQueryService(IDbContextFactory<AppDbContext> contextF
         return await context.AuditEntries.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The entity types in the audit trail, plus every audited Domain type (for example Trade, TradeFill, TradeStop and
+    /// TradeTarget) so the filter offers them before the first row of each kind exists.
+    /// </summary>
     public async Task<IReadOnlyList<string>> GetEntityTypesAsync(CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        return await context.AuditEntries.AsNoTracking()
+        var stored = await context.AuditEntries.AsNoTracking()
             .Select(e => e.EntityType)
             .Distinct()
-            .OrderBy(t => t)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+        return stored.Union(AuditedDomainTypes, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
     }
+
+    private static readonly string[] AuditedDomainTypes = typeof(IAuditable).Assembly.GetTypes()
+        .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IAuditable).IsAssignableFrom(t))
+        .Select(t => t.Name)
+        .ToArray();
 }

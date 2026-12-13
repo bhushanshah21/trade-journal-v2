@@ -199,6 +199,7 @@ public sealed class AppHarness
         services.AddSingleton<IUserAccessReader>(new InMemoryUserAccess(Users, user));
         services.AddSingleton<IAuditQueryService>(Audit);
         services.AddSingleton<Portfolios.IPortfolioRepository>(Portfolios);
+        services.AddSingleton<Trades.ITradeRepository>(Trades);
         services.AddSingleton<IDateTimeProvider>(Clock);
         services.AddSingleton<IMoneyFieldCatalog>(new ReflectionMoneyFieldCatalog([typeof(AppHarness).Assembly]));
         services.AddApplication();
@@ -214,6 +215,8 @@ public sealed class AppHarness
     public InMemoryAudit Audit { get; } = new();
 
     public InMemoryPortfolios Portfolios { get; } = new();
+
+    public InMemoryTrades Trades { get; } = new();
 
     public FakeClock Clock { get; } = new();
 
