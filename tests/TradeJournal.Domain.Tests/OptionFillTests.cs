@@ -348,4 +348,123 @@ public sealed class OptionFillTests
         fill.Reason.Should().Be(FillReason.Trade);
         t.AddExitByPercent(50m, Price.Create(101m), 0m, T0.AddMinutes(1), Now).Quantity.Should().Be(0.25m);
     }
+
+    // D1 (factory job 001-options-expiry-late-fill): the expiry fill is dated at the later of 4:00 PM New York on the
+    // expiration date and the last fill's time. New York is UTC-5 in January.
+
+    private static DateTimeOffset NewYork(int day, int hour, int minute = 0) => new DateTimeOffset(2027, 1, day, hour, minute, 0, TimeSpan.FromHours(-5)).ToUniversalTime();
+
+    private static TradeFill At(Trade t, FillSide side, decimal quantity, decimal price, DateTimeOffset executedAtUtc) =>
+        t.AddFill(side, Quantity.Create(quantity), Price.Create(price), 0m, executedAtUtc, Later);
+
+    [Fact]
+    public void D1_criterion_1_with_no_fill_after_4pm_the_expiry_fill_is_at_exactly_4pm_new_york()
+    {
+        var t = LongCall();
+        At(t, FillSide.Buy, 1, 5m, NewYork(15, 15, 59));
+
+        var fill = t.CloseAsExpired(Later);
+
+        fill.ExecutedAtUtc.Should().Be(new DateTimeOffset(2027, 1, 15, 21, 0, 0, TimeSpan.Zero));
+        t.Status.Should().Be(TradeStatus.Closed);
+    }
+
+    [Theory]
+    [InlineData(2027, 1, 16, 3, 0)] // 22:00 New York on the expiration date
+    [InlineData(2027, 2, 1, 0, 0)]  // well after it
+    public void D1_criterion_2_a_late_first_buy_dates_the_expiry_fill_at_that_buy(int year, int month, int day, int hour, int minute)
+    {
+        var t = LongCall();
+        var buy = At(t, FillSide.Buy, 1, 5m, NewYork(15, 17));
+
+        var fill = t.CloseAsExpired(new DateTimeOffset(year, month, day, hour, minute, 0, TimeSpan.Zero));
+
+        fill.Side.Should().Be(FillSide.Sell);
+        fill.Quantity.Should().Be(1m);
+        fill.Price.Should().Be(0m);
+        fill.Fees.Should().Be(0m);
+        fill.Reason.Should().Be(FillReason.Expired);
+        fill.ExecutedAtUtc.Should().Be(NewYork(15, 17)).And.Be(buy.ExecutedAtUtc);
+        fill.Sequence.Should().BeGreaterThan(buy.Sequence, "on a tie the expiry fill orders after the last fill by sequence");
+        t.Status.Should().Be(TradeStatus.Closed);
+        t.ClosedAtUtc.Should().Be(NewYork(15, 17));
+        t.Fills[^1].Id.Should().Be(fill.Id);
+        TradeCalculator.Calculate(t, 100_000m, Later).NetPnl.Should().Be(-500m);
+    }
+
+    [Fact]
+    public void D1_criterion_3_a_late_scale_in_is_closed_in_one_expiry_fill_without_an_oversell_error()
+    {
+        var t = LongCall();
+        At(t, FillSide.Buy, 1, 5m, NewYork(14, 10));
+        At(t, FillSide.Buy, 1, 4m, NewYork(15, 17, 30));
+
+        var act = () => t.CloseAsExpired(Later);
+
+        var fill = act.Should().NotThrow().Which;
+        fill.Side.Should().Be(FillSide.Sell);
+        fill.Quantity.Should().Be(2m);
+        fill.Price.Should().Be(0m);
+        fill.ExecutedAtUtc.Should().Be(NewYork(15, 17, 30));
+        t.Status.Should().Be(TradeStatus.Closed);
+        t.Fills[^1].Id.Should().Be(fill.Id);
+        t.Fills.Count(f => f.Reason == FillReason.Expired).Should().Be(1);
+    }
+
+    [Fact]
+    public void D1_criterion_4_a_late_partial_exit_leaves_the_rest_for_the_expiry_fill_at_its_time()
+    {
+        var t = LongCall();
+        At(t, FillSide.Buy, 2, 5m, NewYork(15, 10));
+        At(t, FillSide.Sell, 1, 1m, NewYork(15, 18));
+
+        var fill = t.CloseAsExpired(Later);
+
+        fill.Side.Should().Be(FillSide.Sell);
+        fill.Quantity.Should().Be(1m);
+        fill.ExecutedAtUtc.Should().Be(NewYork(15, 18));
+        t.Status.Should().Be(TradeStatus.Closed);
+        t.Fills[^1].Id.Should().Be(fill.Id);
+    }
+
+    [Fact]
+    public void D1_criterion_5_the_latest_fill_by_time_sets_the_expiry_time_not_the_latest_entered()
+    {
+        var t = LongCall();
+        At(t, FillSide.Buy, 1, 5m, NewYork(15, 17, 30));
+        At(t, FillSide.Buy, 1, 4m, NewYork(15, 16, 30)); // entered later, dated earlier
+
+        var fill = t.CloseAsExpired(Later);
+
+        fill.ExecutedAtUtc.Should().Be(NewYork(15, 17, 30));
+        fill.Quantity.Should().Be(2m);
+        t.Fills[^1].Id.Should().Be(fill.Id);
+        t.Status.Should().Be(TradeStatus.Closed);
+    }
+
+    [Fact]
+    public void D1_criterion_6_close_as_expired_at_2359_new_york_the_day_before_is_refused_and_nothing_changes()
+    {
+        var t = LongCall();
+        At(t, FillSide.Buy, 1, 5m, NewYork(14, 10));
+        var version = (t.Fills.Count, t.Status, t.ClosedAtUtc);
+
+        // 2027-01-15 04:59 UTC is 2027-01-14 23:59 in New York.
+        var act = () => t.CloseAsExpired(new DateTimeOffset(2027, 1, 15, 4, 59, 0, TimeSpan.Zero));
+
+        act.Should().Throw<DomainException>().WithMessage("This option hasn't expired yet.");
+        (t.Fills.Count, t.Status, t.ClosedAtUtc).Should().Be(version);
+    }
+
+    [Fact]
+    public void D1_expiry_fill_time_helper_takes_the_later_of_4pm_and_the_last_fill()
+    {
+        var expiration = OptionExpiration.FromStored(Expiry);
+
+        expiration.ExpiryFillTimeUtc(null).Should().Be(ExpiryClose);
+        expiration.ExpiryFillTimeUtc(NewYork(15, 15, 59)).Should().Be(ExpiryClose);
+        expiration.ExpiryFillTimeUtc(ExpiryClose).Should().Be(ExpiryClose);
+        expiration.ExpiryFillTimeUtc(NewYork(15, 23, 59)).Should().Be(NewYork(15, 23, 59));
+        expiration.MarketCloseUtc.Should().Be(ExpiryClose);
+    }
 }
