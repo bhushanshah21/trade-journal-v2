@@ -73,6 +73,31 @@ public sealed class UpdateOptionContractValidator : AbstractValidator<UpdateOpti
     }
 }
 
+/// <summary>
+/// Closes one of the signed-in user's open options that expired worthless: one exit fill for the whole open position at 0
+/// with no fees, reason Expired, dated 4:00 PM New York on the expiration date. Refused before the expiration date.
+/// Needs no quantity, so it works the same while amounts are hidden. Returns the fill's id.
+/// </summary>
+public sealed record CloseAsExpiredCommand(Guid Id, uint Version) : IRequest<Guid>;
+
+public sealed class CloseAsExpiredValidator : AbstractValidator<CloseAsExpiredCommand>
+{
+    public CloseAsExpiredValidator() => RuleFor(c => c.Id).NotEmpty();
+}
+
+public sealed class CloseAsExpiredHandler(ICurrentUser currentUser, ITradeRepository trades, IDateTimeProvider clock)
+    : IRequestHandler<CloseAsExpiredCommand, Guid>
+{
+    public async Task<Guid> Handle(CloseAsExpiredCommand request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var trade = await TradeLoad.ForUpdateAsync(currentUser, trades, request.Id, request.Version, cancellationToken).ConfigureAwait(false);
+        var fill = TradeRules.Domain(() => trade.CloseAsExpired(clock.UtcNow), amountsHidden: true);
+        await trades.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return fill.Id;
+    }
+}
+
 public sealed class UpdateOptionContractHandler(ICurrentUser currentUser, ITradeRepository trades, IDateTimeProvider clock)
     : IRequestHandler<UpdateOptionContractCommand, Unit>
 {

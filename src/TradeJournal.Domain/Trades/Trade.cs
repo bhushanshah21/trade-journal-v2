@@ -23,6 +23,7 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
     public const string ExerciseLongOnlyMessage = "Exercise is for options you bought.";
     public const string AssignmentShortOnlyMessage = "Assignment is for options you sold.";
     public const string StockReasonMessage = "Expired, exercised and assigned are only for options.";
+    public const string UseCloseAsExpiredMessage = "Use Close as expired to record an option expiring.";
 
     private readonly List<TradeFill> _fills = [];
     private readonly List<TradeStop> _stops = [];
@@ -708,7 +709,7 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
         switch (reason)
         {
             case FillReason.Expired:
-                throw new DomainException("Use Close as expired to record an option expiring.");
+                throw new DomainException(UseCloseAsExpiredMessage);
             case FillReason.Exercised when Direction != TradeDirection.Long:
                 throw new DomainException(ExerciseLongOnlyMessage);
             case FillReason.Assigned when Direction != TradeDirection.Short:

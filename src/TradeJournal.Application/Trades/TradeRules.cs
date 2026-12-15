@@ -83,6 +83,29 @@ internal static class TradeRules
             }
         });
 
+    /// <summary>A defined reason other than Expired, which only Close as expired records.</summary>
+    public static void Reason<T>(IRuleBuilderInitial<T, FillReason> rule) =>
+        rule.Custom((value, context) =>
+        {
+            if (!Enum.IsDefined(value))
+            {
+                context.AddFailure("Choose a reason for the fill.");
+            }
+            else if (value == FillReason.Expired)
+            {
+                context.AddFailure(TradeMessages.UseCloseAsExpired);
+            }
+        });
+
+    /// <summary>An option's quantity must be whole contracts; checked once the trade's instrument is known.</summary>
+    public static void EnsureContracts(Trade trade, decimal? quantity, string field)
+    {
+        if (trade.IsOption && quantity is { } q && ContractQuantity.Check(q) is { } error)
+        {
+            throw Field(field, error);
+        }
+    }
+
     public static void Fees<T>(IRuleBuilderInitial<T, decimal> rule) =>
         rule.Custom((value, context) =>
         {

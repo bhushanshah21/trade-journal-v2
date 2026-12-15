@@ -202,7 +202,9 @@ public sealed class SetTradeTargetsHandler(ICurrentUser currentUser, ITradeRepos
 
 /// <summary>
 /// Adds a fill to one of the signed-in user's trades: exactly one of <see cref="Quantity"/> or <see cref="PercentOfOpen"/>
-/// (1 to 100, exits only; 100 closes the position). Returns the fill's id.
+/// (1 to 100, exits only; 100 closes the position). For an option the quantity is whole contracts and an exit by % rounds
+/// down to whole contracts; an option exit's <see cref="Reason"/> can be Exercised (bought options) or Assigned (sold
+/// options). An expiry goes through <see cref="CloseAsExpiredCommand"/>. Returns the fill's id.
 /// </summary>
 public sealed record AddFillCommand(
     Guid Id,
@@ -212,7 +214,8 @@ public sealed record AddFillCommand(
     decimal Price,
     decimal Fees,
     DateTimeOffset ExecutedAtUtc,
-    uint Version) : IRequest<Guid>;
+    uint Version,
+    FillReason Reason = FillReason.Trade) : IRequest<Guid>;
 
 public sealed class AddFillValidator : AbstractValidator<AddFillCommand>
 {
@@ -234,6 +237,7 @@ public sealed class AddFillValidator : AbstractValidator<AddFillCommand>
         });
         TradeRules.Price(RuleFor(c => c.Price), "Price");
         TradeRules.Fees(RuleFor(c => c.Fees));
+        TradeRules.Reason(RuleFor(c => c.Reason));
     }
 }
 
@@ -252,6 +256,7 @@ public sealed class AddFillHandler(
         var hidden = await mapper.AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
         await TradeLoad.EnsureFeesFitAsync(portfolios, trade, request.Fees, nameof(AddFillCommand.Fees), cancellationToken).ConfigureAwait(false);
         TradeRules.EnsureNotInFuture(request.ExecutedAtUtc, now, nameof(AddFillCommand.ExecutedAtUtc));
+        TradeRules.EnsureContracts(trade, request.Quantity, nameof(AddFillCommand.Quantity));
 
         TradeFill fill;
         if (request.PercentOfOpen is { } percent)
@@ -262,13 +267,14 @@ public sealed class AddFillHandler(
             }
 
             fill = TradeRules.Domain(
-                () => trade.AddExitByPercent(percent, Price.Create(request.Price), request.Fees, request.ExecutedAtUtc, now),
+                () => trade.AddExitByPercent(percent, Price.Create(request.Price), request.Fees, request.ExecutedAtUtc, now, request.Reason),
                 hidden);
         }
         else
         {
             fill = TradeRules.Domain(
-                () => trade.AddFill(request.Side, Quantity.Create(request.Quantity!.Value), Price.Create(request.Price), request.Fees, request.ExecutedAtUtc, now),
+                () => trade.AddFill(
+                    request.Side, Quantity.Create(request.Quantity!.Value), Price.Create(request.Price), request.Fees, request.ExecutedAtUtc, now, request.Reason),
                 hidden);
         }
 
@@ -279,7 +285,8 @@ public sealed class AddFillHandler(
 
 /// <summary>
 /// Edits a fill of one of the signed-in user's trades. A null <see cref="Quantity"/> or <see cref="Fees"/> keeps the stored
-/// value (the dialog sends null while dollar amounts are hidden).
+/// value (the dialog sends null while dollar amounts are hidden). <see cref="Reason"/> follows the same rules as on
+/// <see cref="AddFillCommand"/>; an expiry fill can't be edited (delete it instead).
 /// </summary>
 public sealed record UpdateFillCommand(
     Guid Id,
@@ -289,7 +296,8 @@ public sealed record UpdateFillCommand(
     decimal Price,
     decimal? Fees,
     DateTimeOffset ExecutedAtUtc,
-    uint Version) : IRequest<Unit>;
+    uint Version,
+    FillReason Reason = FillReason.Trade) : IRequest<Unit>;
 
 public sealed class UpdateFillValidator : AbstractValidator<UpdateFillCommand>
 {
@@ -301,6 +309,7 @@ public sealed class UpdateFillValidator : AbstractValidator<UpdateFillCommand>
         TradeRules.Quantity(RuleFor(c => c.Quantity));
         TradeRules.Price(RuleFor(c => c.Price), "Price");
         TradeRules.Fees(RuleFor(c => c.Fees));
+        TradeRules.Reason(RuleFor(c => c.Reason));
     }
 }
 
@@ -322,6 +331,7 @@ public sealed class UpdateFillHandler(
 
         var hidden = await mapper.AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
         await TradeLoad.EnsureFeesFitAsync(portfolios, trade, request.Fees, nameof(UpdateFillCommand.Fees), cancellationToken).ConfigureAwait(false);
+        TradeRules.EnsureContracts(trade, request.Quantity, nameof(UpdateFillCommand.Quantity));
         var changed = TradeRules.Domain(
             () => trade.EditFill(
                 request.FillId,
@@ -330,7 +340,8 @@ public sealed class UpdateFillHandler(
                 Price.Create(request.Price),
                 request.Fees,
                 request.ExecutedAtUtc,
-                clock.UtcNow),
+                clock.UtcNow,
+                request.Reason),
             hidden);
         return await TradeLoad.SaveIfAsync(trades, changed, cancellationToken).ConfigureAwait(false);
     }
