@@ -24,3 +24,6 @@ Thumbs.db
 
 # Python
 __pycache__/
+
+# Software factory worktrees (one per job, see .claude/skills/factory)
+.worktrees/

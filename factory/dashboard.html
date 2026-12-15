@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory board</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --ink: #1c2230; --muted: #6a7284; --line: #e2e5eb;
+    --pass: #17804a; --pass-bg: #e3f5ea; --chg: #b9480d; --chg-bg: #fdede2;
+    --human: #a15c00; --human-bg: #fff6e5; --accent: #3651c9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: baseline; gap: 14px; padding: 18px 24px 6px; }
+  h1 { font-size: 17px; margin: 0; }
+  #status { color: var(--muted); font-size: 12px; }
+  #alert { display: none; margin: 6px 24px 0; padding: 8px 12px; border-radius: 8px; background: var(--human-bg); color: var(--human); border: 1px solid #f0cf96; font-weight: 600; }
+  .board { display: grid; grid-template-columns: repeat(6, minmax(190px, 1fr)); gap: 12px; padding: 14px 24px 24px; overflow-x: auto; }
+  .col h2 { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+  .col.human h2 { color: var(--human); border-color: #f0cf96; }
+  .col.merged h2 { color: var(--pass); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; cursor: pointer; transition: box-shadow .15s, transform .15s; }
+  .card:hover { box-shadow: 0 3px 12px rgba(20, 30, 60, .09); transform: translateY(-1px); }
+  .card.human { border: 2px solid var(--human); background: var(--human-bg); }
+  .card.merged { opacity: .75; }
+  .id { font: 600 11px ui-monospace, Consolas, monospace; color: var(--accent); }
+  .title { font-weight: 600; margin: 2px 0 6px; }
+  .note { font-size: 12px; color: var(--human); margin-top: 6px; }
+  .rounds { display: grid; gap: 4px; }
+  .round { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .round .r { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); width: 20px; }
+  .chip { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px dashed #c4c9d3; color: #9aa1b0; }
+  .chip.PASS { background: var(--pass-bg); color: var(--pass); border: 1px solid transparent; }
+  .chip.CHANGES { background: var(--chg-bg); color: var(--chg); border: 1px solid transparent; }
+  .live .chip.pending { animation: pulse 1.3s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .empty { color: var(--muted); font-size: 12px; padding: 4px 2px; }
+  #scrim { display: none; position: fixed; inset: 0; background: rgba(20, 25, 40, .25); }
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 92vw); background: var(--card); box-shadow: -8px 0 30px rgba(20, 30, 60, .15); transform: translateX(100%); transition: transform .2s; display: flex; flex-direction: column; }
+  body.open #drawer { transform: none; }
+  body.open #scrim { display: block; }
+  #drawer header { padding: 16px 20px 8px; justify-content: space-between; }
+  #close { border: 0; background: none; font-size: 22px; cursor: pointer; color: var(--muted); }
+  #tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 10px; border-bottom: 1px solid var(--line); }
+  #tabs button { font: 12px ui-monospace, Consolas, monospace; border: 1px solid var(--line); background: #fafbfc; border-radius: 6px; padding: 3px 8px; cursor: pointer; color: var(--ink); }
+  #tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  #tabs button.missing { color: #b0b5c0; }
+  #doc { padding: 16px 22px 40px; overflow-y: auto; }
+  #doc h2, #doc h3, #doc h4, #doc h5 { margin: 18px 0 6px; }
+  #doc pre { background: #f3f4f7; padding: 10px; border-radius: 8px; overflow-x: auto; }
+  #doc code { font: 12px ui-monospace, Consolas, monospace; background: #f3f4f7; padding: 1px 4px; border-radius: 4px; }
+  #doc pre code { padding: 0; }
+  #doc table { border-collapse: collapse; margin: 8px 0; }
+  #doc th, #doc td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+  .verdict { display: inline-block; font-weight: 700; padding: 3px 10px; border-radius: 6px; margin-bottom: 6px; }
+  .verdict.ok { background: var(--pass-bg); color: var(--pass); }
+  .verdict.bad { background: var(--chg-bg); color: var(--chg); }
+</style>
+</head>
+<body>
+<header><h1>Software factory</h1><span id="status">loading…</span></header>
+<div id="alert"></div>
+<main class="board" id="board"></main>
+<div id="scrim"></div>
+<aside id="drawer" aria-label="Job files">
+  <header><div><div class="id" id="d-id"></div><div class="title" id="d-title"></div></div><button id="close" aria-label="Close">×</button></header>
+  <nav id="tabs"></nav>
+  <article id="doc"></article>
+</aside>
+<script>
+const STAGES = [["spec", "Spec"], ["build", "Build"], ["review", "Review"], ["approve", "Approve"], ["needs-human", "Needs human"], ["merged", "Merged"]];
+const REVIEWERS = [["security", "security"], ["ux", "ux"], ["ui", "ui design"], ["code", "code"]];
+const DEMO = { jobs: [
+  { id: "001-trade-tags-filter", title: "Filter trades by tag", stage: "merged", round: 1,
+    reviews: { security: "PASS", ux: "PASS", ui: "PASS", code: "PASS" }, history: [] },
+  { id: "002-weekly-pnl-report", title: "Weekly P&L report", stage: "needs-human", round: 2, note: "approver: adds a migration that alters Trades",
+    reviews: { security: "PASS", ux: "PASS", ui: "PASS", code: "PASS" }, history: [{ security: "PASS", ux: "CHANGES", ui: "PASS", code: "CHANGES" }] },
+  { id: "003-rate-limiting", title: "Rate limiting on sign-in", stage: "review", round: 2,
+    reviews: { security: "CHANGES", ux: "PASS", ui: "pending", code: "PASS" }, history: [{ security: "CHANGES", ux: "PASS", ui: "CHANGES", code: "PASS" }] },
+  { id: "004-csv-export", title: "Export trades to CSV", stage: "build", round: 1, reviews: {}, history: [] },
+  { id: "005-screenshot-upload", title: "Screenshot upload", stage: "spec", round: 0, reviews: {}, history: [] }
+] };
+const demo = new URLSearchParams(location.search).has("demo");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let board = { jobs: [] }, openJob = null, openFile = null;
+
+async function load() {
+  try {
+    board = demo ? DEMO : await (await fetch("board.json?t=" + Date.now(), { cache: "no-store" })).json();
+    $("status").textContent = (demo ? "demo data · " : "") + "updated " + new Date().toLocaleTimeString();
+  } catch {
+    $("status").textContent = "can't read board.json: serve this folder with  python -m http.server (or python3)";
+  }
+  render();
+  if (openJob) {
+    openJob = (board.jobs || []).find(j => j.id === openJob.id) || openJob;
+    if (filesFor(openJob).length !== $("tabs").children.length) drawTabs();
+    if (openFile) showFile(openFile, true);
+  }
+}
+
+function roundRow(n, reviews, live) {
+  const chips = REVIEWERS.map(([k, label]) => {
+    const v = (reviews || {})[k] || "pending";
+    return `<span class="chip ${esc(v)}" title="${esc(label)}: ${esc(v)}">${esc(label)}</span>`;
+  }).join("");
+  return `<div class="round ${live ? "live" : ""}"><span class="r">R${n}</span>${chips}</div>`;
+}
+
+function card(j) {
+  const rows = (j.history || []).map((r, i) => roundRow(i + 1, r, false));
+  const cur = j.reviews || {};
+  const started = Object.values(cur).some(v => v && v !== "pending");
+  if (j.round && (j.stage !== "spec" && (j.stage !== "build" || started) || j.stage === "review"))
+    rows.push(roundRow(j.round, cur, j.stage === "review"));
+  const cls = j.stage === "needs-human" ? "human" : j.stage === "merged" ? "merged" : "";
+  return `<div class="card ${cls}" data-id="${esc(j.id)}" tabindex="0">
+    <div class="id">${esc(j.id)}</div><div class="title">${esc(j.title || j.id)}</div>
+    <div class="rounds">${rows.join("")}</div>
+    ${j.note ? `<div class="note">${esc(j.note)}</div>` : ""}</div>`;
+}
+
+function render() {
+  const jobs = board.jobs || [];
+  $("board").innerHTML = STAGES.map(([key, label]) => {
+    const here = jobs.filter(j => j.stage === key);
+    const cls = key === "needs-human" ? "human" : key === "merged" ? "merged" : "";
+    return `<section class="col ${cls}"><h2><span>${label}</span><span>${here.length}</span></h2>
+      ${here.map(card).join("") || `<div class="empty">${jobs.length ? "—" : key === "spec" ? "No jobs yet. Run /factory &lt;feature&gt;" : ""}</div>`}</section>`;
+  }).join("");
+  const human = jobs.filter(j => j.stage === "needs-human");
+  $("alert").style.display = human.length ? "block" : "none";
+  $("alert").textContent = human.length ? `${human.length} job${human.length > 1 ? "s" : ""} need${human.length > 1 ? "" : "s"} a human: ` +
+    human.map(j => j.id).join(", ") + ". Use /factory approve <job-id> or /factory rework <job-id> <note>." : "";
+}
+
+function filesFor(j) {
+  const f = ["feature.md", "spec.md", "build.md"];
+  for (let r = 1; r <= (j.round || 0); r++) for (const [k] of REVIEWERS) f.push(`round-${r}/review-${k}.md`);
+  for (let n = 1; n <= (j.rework_notes || 0); n++) f.push(`rework-${n}.md`);
+  f.push("decision.md");
+  return f;
+}
+
+function openDrawer(id) {
+  openJob = (board.jobs || []).find(j => j.id === id);
+  if (!openJob) return;
+  $("d-id").textContent = openJob.id;
+  $("d-title").textContent = openJob.title || "";
+  drawTabs();
+  document.body.classList.add("open");
+  showFile(openJob.stage === "needs-human" ? "decision.md" : "spec.md");
+}
+
+async function showFile(f, quiet) {
+  openFile = f;
+  for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.f === f);
+  if (demo) { $("doc").innerHTML = "<p><em>Demo data has no files. Run /factory to make real jobs.</em></p>"; return; }
+  try {
+    const res = await fetch(`jobs/${encodeURIComponent(openJob.id)}/${f}?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw 0;
+    $("doc").innerHTML = md(await res.text());
+  } catch {
+    if (!quiet || !$("doc").innerHTML) $("doc").innerHTML = "<p><em>Not written yet.</em></p>";
+    const b = [...$("tabs").children].find(b => b.dataset.f === f);
+    if (b) b.classList.add("missing");
+  }
+}
+
+function drawTabs() {
+  $("tabs").innerHTML = filesFor(openJob).map(f => `<button data-f="${esc(f)}" class="${f === openFile ? "on" : ""}">${esc(f)}</button>`).join("");
+}
+
+function closeDrawer() { document.body.classList.remove("open"); openJob = openFile = null; }
+
+// A deliberately small Markdown renderer: headings, lists, tables, code, bold, links.
+function md(src) {
+  const inline = s => esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const lines = src.replace(/\r/g, "").split("\n"), out = [];
+  const LIST = /^\s*([-*]|\d+\.)\s+/, BREAK = /^(```|#{1,4}\s|\s*\||\s*([-*]|\d+\.)\s)/;
+  const first = (lines[0] || "").trim(), m = first.match(/^(?:VERDICT:\s*)?(PASS|CHANGES|APPROVE|ESCALATE)\b/);
+  let i = 0;
+  if (m) { out.push(`<div class="verdict ${/PASS|APPROVE/.test(m[1]) ? "ok" : "bad"}">${esc(first)}</div>`); i = 1; }
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^```/.test(l)) {
+      const b = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) b.push(lines[i++]);
+      i++; out.push(`<pre><code>${esc(b.join("\n"))}</code></pre>`); continue;
+    }
+    const h = l.match(/^(#{1,4})\s+(.*)/);
+    if (h) { const n = h[1].length + 1; out.push(`<h${n}>${inline(h[2])}</h${n}>`); i++; continue; }
+    if (/^\s*\|/.test(l)) {
+      let rows = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(lines[i++]);
+      rows = rows.filter(r => !/^\s*\|[\s:|-]+\|\s*$/.test(r)).map(r => r.trim().replace(/^\||\|$/g, "").split("|"));
+      out.push("<table>" + rows.map((r, k) => "<tr>" + r.map(c => k ? `<td>${inline(c.trim())}</td>` : `<th>${inline(c.trim())}</th>`).join("") + "</tr>").join("") + "</table>");
+      continue;
+    }
+    if (LIST.test(l)) {
+      const ordered = /^\s*\d+\./.test(l), items = [];
+      while (i < lines.length && LIST.test(lines[i])) items.push(lines[i++].replace(LIST, "").replace(/^\[ \]/, "☐").replace(/^\[x\]/i, "☑"));
+      const t = ordered ? "ol" : "ul";
+      out.push(`<${t}>${items.map(x => `<li>${inline(x)}</li>`).join("")}</${t}>`); continue;
+    }
+    if (!l.trim()) { i++; continue; }
+    const p = [];
+    while (i < lines.length && lines[i].trim() && !BREAK.test(lines[i])) p.push(lines[i++]);
+    if (!p.length) p.push(lines[i++]);
+    out.push(`<p>${inline(p.join(" "))}</p>`);
+  }
+  return out.join("");
+}
+
+$("board").addEventListener("click", e => { const c = e.target.closest(".card"); if (c) openDrawer(c.dataset.id); });
+$("board").addEventListener("keydown", e => { const c = e.target.closest(".card"); if (c && e.key === "Enter") openDrawer(c.dataset.id); });
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showFile(b.dataset.f); });
+$("close").onclick = closeDrawer; $("scrim").onclick = closeDrawer;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+load(); setInterval(load, 3000);
+</script>
+</body>
+</html>
