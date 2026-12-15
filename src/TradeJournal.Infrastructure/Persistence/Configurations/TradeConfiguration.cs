@@ -8,12 +8,20 @@ namespace TradeJournal.Infrastructure.Persistence.Configurations;
 
 internal sealed class TradeConfiguration : IEntityTypeConfiguration<Trade>
 {
+    public const string InstrumentFieldsCheck = "ck_trades_instrument_fields";
+
     public void Configure(EntityTypeBuilder<Trade> builder)
     {
         builder.ToTable("trades", t =>
         {
             t.HasCheckConstraint("ck_trades_rating_range", "rating IS NULL OR rating BETWEEN 1 AND 5");
             t.HasCheckConstraint("ck_trades_planned_entry_positive", "planned_entry_price IS NULL OR planned_entry_price > 0");
+            t.HasCheckConstraint(
+                InstrumentFieldsCheck,
+                "(instrument = 'Stock' AND option_type IS NULL AND strike_price IS NULL AND expiration_date IS NULL AND multiplier = 1) OR "
+                + "(instrument = 'Option' AND option_type IS NOT NULL AND strike_price IS NOT NULL AND expiration_date IS NOT NULL "
+                + "AND multiplier BETWEEN 1 AND 10000)");
+            t.HasCheckConstraint("ck_trades_strike_positive", "strike_price IS NULL OR strike_price > 0");
         });
 
         builder.HasKey(t => t.Id);
@@ -21,6 +29,13 @@ internal sealed class TradeConfiguration : IEntityTypeConfiguration<Trade>
         builder.Property(t => t.Instrument).HasConversion<string>().HasMaxLength(10).IsRequired();
         builder.Property(t => t.Symbol).HasMaxLength(Symbol.MaxLength).IsRequired();
         builder.Property(t => t.Direction).HasConversion<string>().HasMaxLength(10).IsRequired();
+
+        // Option contract fields: plain columns, so the audit interceptor records them with the trade. Stocks have
+        // multiplier 1 and nulls; existing rows get multiplier 1 from the default.
+        builder.Property(t => t.Multiplier).IsRequired().HasDefaultValue(ContractMultiplier.Stock);
+        builder.Property(t => t.OptionType).HasConversion<string>().HasMaxLength(4);
+        builder.Property(t => t.StrikePrice).HasPrecision(19, 4);
+        builder.Property(t => t.ExpirationDate).HasColumnType("date");
         builder.Property(t => t.Style).HasConversion<string>().HasMaxLength(10).IsRequired();
         builder.Property(t => t.Status).HasConversion<string>().HasMaxLength(10).IsRequired();
         builder.Property(t => t.PlannedEntryPrice).HasPrecision(19, 4);
@@ -46,10 +61,15 @@ internal sealed class TradeConfiguration : IEntityTypeConfiguration<Trade>
         builder.Navigation(t => t.Targets).HasField("_targets").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Ignore(t => t.InitialStop);
         builder.Ignore(t => t.ActiveStop);
+        builder.Ignore(t => t.Contract);
+        builder.Ignore(t => t.IsOption);
+        builder.Ignore(t => t.DisplayName);
 
         builder.HasIndex(t => new { t.OwnerUserId, t.Status });
         builder.HasIndex(t => new { t.OwnerUserId, t.PortfolioId });
         builder.HasIndex(t => new { t.OwnerUserId, t.Symbol });
+        builder.HasIndex(t => new { t.OwnerUserId, t.Instrument });
+        builder.HasIndex(t => new { t.OwnerUserId, t.ExpirationDate }).HasFilter("instrument = 'Option'");
 
         builder.HasQueryFilter(t => !t.IsDeleted);
     }
@@ -57,12 +77,14 @@ internal sealed class TradeConfiguration : IEntityTypeConfiguration<Trade>
 
 internal sealed class TradeFillConfiguration : IEntityTypeConfiguration<TradeFill>
 {
+    public const string PriceByReasonCheck = "ck_trade_fills_price_by_reason";
+
     public void Configure(EntityTypeBuilder<TradeFill> builder)
     {
         builder.ToTable("trade_fills", t =>
         {
             t.HasCheckConstraint("ck_trade_fills_quantity_positive", "quantity > 0");
-            t.HasCheckConstraint("ck_trade_fills_price_positive", "price > 0");
+            t.HasCheckConstraint(PriceByReasonCheck, "(reason = 'Expired' AND price = 0) OR (reason <> 'Expired' AND price > 0)");
             t.HasCheckConstraint("ck_trade_fills_fees_not_negative", "fees >= 0");
         });
 
@@ -72,6 +94,9 @@ internal sealed class TradeFillConfiguration : IEntityTypeConfiguration<TradeFil
         builder.Property(f => f.Quantity).HasPrecision(19, 4);
         builder.Property(f => f.Price).HasPrecision(19, 4);
         builder.Property(f => f.Fees).HasPrecision(19, 4);
+
+        // Existing fills get Trade from the default.
+        builder.Property(f => f.Reason).HasConversion<string>().HasMaxLength(10).IsRequired().HasDefaultValue(FillReason.Trade);
         builder.HasIndex(f => new { f.TradeId, f.ExecutedAtUtc });
     }
 }
