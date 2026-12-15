@@ -278,6 +278,28 @@ public sealed class OptionPagesTests : WebTestContext
         HiddenMarkup.WithoutGuids(cut.Markup).Should().NotContain("4817").And.NotContain("4,817").And.NotContain("3.21");
     }
 
+    [Fact]
+    public async Task D1_criterion_9_close_as_expired_tooltip_and_confirmation_mention_the_last_fill_time_without_contract_counts()
+    {
+        const string Timing = "at 0.00 at 4:00 PM New York on the expiration date, or at the last fill's time if later.";
+        Clock.UtcNow = Now;
+        Preferences.Hide[UserId] = true;
+        var portfolio = Portfolios.Seed(UserId, balance: 25_000m);
+        var trade = SeedShortPut(portfolio.Id, "SPY");
+        var (provider, page) = RenderDetail(trade.Id);
+        page.WaitForElement("[data-testid=close-as-expired]");
+
+        var tooltip = page.FindComponents<MudTooltip>().Single(t => t.Markup.Contains("close-as-expired", StringComparison.Ordinal));
+        tooltip.Instance.Text.Should().Be("Buys or sells the open contracts " + Timing);
+
+        _ = page.Find("[data-testid=close-as-expired]").ClickAsync(new());
+        provider.WaitForAssertion(() => provider.Find(".mud-dialog").TextContent.Should().Contain("The open contracts close " + Timing));
+        provider.Find(".mud-dialog").TextContent.Should().NotContain("1 contract");
+        await provider.FindAll("button").First(b => b.TextContent.Trim() == "Cancel").ClickAsync(new());
+
+        Trades.Items.Single().Status.Should().Be(TradeStatus.Open);
+    }
+
     private (IRenderedComponent<MudDialogProvider> Provider, IRenderedComponent<TradeDetail> Page) RenderDetail(Guid id)
     {
         Render<MudPopoverProvider>();

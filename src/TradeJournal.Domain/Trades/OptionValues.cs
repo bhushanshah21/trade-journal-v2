@@ -103,6 +103,14 @@ public sealed record OptionExpiration
     /// <summary>4:00 PM New York on the expiration date, in UTC: when an option that expires worthless is closed.</summary>
     public DateTimeOffset MarketCloseUtc => NewYorkToUtc(Value, MarketClose);
 
+    /// <summary>
+    /// When an expiry fill is dated: 4:00 PM New York on the expiration date, or the last existing fill's time if that is
+    /// later (fills are accepted until midnight New York), so the expiry fill always replays last.
+    /// </summary>
+    /// <param name="lastFillUtc">The latest ExecutedAtUtc among the trade's fills, or null when it has none.</param>
+    public DateTimeOffset ExpiryFillTimeUtc(DateTimeOffset? lastFillUtc) =>
+        lastFillUtc is { } last && last > MarketCloseUtc ? last : MarketCloseUtc;
+
     public static OptionExpiration Create(DateOnly value, DateTimeOffset nowUtc) =>
         Check(value, nowUtc) is { } error ? throw new DomainException(error) : new OptionExpiration(value);
 

@@ -285,4 +285,56 @@ public sealed class OptionFillCommandTests
         open.IsDeleted.Should().BeFalse();
         deleted.IsDeleted.Should().BeTrue();
     }
+
+    // D1 (factory job 001-options-expiry-late-fill): Close as expired after a fill dated after 4:00 PM New York.
+
+    private static DateTimeOffset NewYork(int day, int hour, int minute = 0) =>
+        new DateTimeOffset(2027, 1, day, hour, minute, 0, TimeSpan.FromHours(-5)).ToUniversalTime();
+
+    [Fact]
+    public async Task D1_criterion_6_close_as_expired_at_2359_new_york_the_day_before_is_refused_and_nothing_is_saved()
+    {
+        var (app, portfolioId) = Setup();
+        var id = await CreateLongCall(app, portfolioId);
+        var saves = app.Trades.Saves;
+        var version = Version(app, id);
+
+        // 2027-01-15 04:59 UTC is 2027-01-14 23:59 in New York.
+        app.Clock.UtcNow = new DateTimeOffset(2027, 1, 15, 4, 59, 0, TimeSpan.Zero);
+        await FluentActions.Awaiting(() => app.Dispatcher.Send(new CloseAsExpiredCommand(id, version)))
+            .Should().ThrowAsync<BusinessRuleException>().WithMessage("This option hasn't expired yet.");
+
+        app.Trades.Saves.Should().Be(saves);
+        Version(app, id).Should().Be(version);
+        var trade = app.Trades.Items.Single(t => t.Id == id);
+        trade.Status.Should().Be(TradeStatus.Open);
+        trade.Fills.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task D1_criterion_7_close_as_expired_after_a_late_scale_in_closes_the_trade_at_the_last_fill_time()
+    {
+        var (app, portfolioId) = Setup();
+        app.Clock.UtcNow = NewYork(15, 19);
+        var id = await app.Dispatcher.Send(new CreateTradeCommand(
+            portfolioId, "AAPL", TradeDirection.Long, null, 5m, 3m, [], null, null, null,
+            new FirstFillInput(1m, 5m, 0m, NewYork(14, 10)), InstrumentType.Option, new OptionContractInput(OptionType.Call, 200m, Expiry)));
+        await app.Dispatcher.Send(new AddFillCommand(id, FillSide.Buy, 1m, null, 4m, 0m, NewYork(15, 17, 30), Version(app, id)));
+
+        var fillId = await app.Dispatcher.Send(new CloseAsExpiredCommand(id, Version(app, id)));
+
+        var trade = await app.Dispatcher.Send(new GetMyTradeQuery(id));
+        trade.Status.Should().Be(TradeStatus.Closed);
+        trade.CanCloseAsExpired.Should().BeFalse();
+        trade.Fills.Single(f => f.Id == fillId).Should().BeEquivalentTo(new
+        {
+            Side = FillSide.Sell,
+            Quantity = (decimal?)2m,
+            Price = 0m,
+            Fees = (decimal?)0m,
+            Reason = FillReason.Expired,
+            ExecutedAtUtc = NewYork(15, 17, 30),
+        });
+        trade.Fills[^1].Id.Should().Be(fillId);
+    }
 }

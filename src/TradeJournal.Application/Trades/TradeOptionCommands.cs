@@ -75,7 +75,8 @@ public sealed class UpdateOptionContractValidator : AbstractValidator<UpdateOpti
 
 /// <summary>
 /// Closes one of the signed-in user's open options that expired worthless: one exit fill for the whole open position at 0
-/// with no fees, reason Expired, dated 4:00 PM New York on the expiration date. Refused before the expiration date.
+/// with no fees, reason Expired, dated 4:00 PM New York on the expiration date, or at the last fill's time if that is
+/// later. Refused before the expiration date.
 /// Needs no quantity, so it works the same while amounts are hidden. Returns the fill's id.
 /// </summary>
 public sealed record CloseAsExpiredCommand(Guid Id, uint Version) : IRequest<Guid>;

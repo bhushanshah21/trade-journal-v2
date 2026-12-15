@@ -292,7 +292,9 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     /// <summary>
     /// Closes an open option that expired worthless: one exit fill for the whole open position at price 0 with 0 fees,
-    /// reason Expired, dated 4:00 PM New York on the expiration date. Refused before the expiration date.
+    /// reason Expired, dated 4:00 PM New York on the expiration date, or at the last fill's time if that is later (a fill
+    /// can be dated until midnight New York). On a tie the expiry fill orders after the last fill by sequence. Refused
+    /// before the expiration date.
     /// </summary>
     public TradeFill CloseAsExpired(DateTimeOffset nowUtc)
     {
@@ -313,7 +315,9 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
         }
 
         var open = Replay(States()).OpenQuantity;
-        return Append(ExitSide, open, 0m, 0m, contract.Expiration.MarketCloseUtc, nowUtc, FillReason.Expired);
+        DateTimeOffset? lastFill = _fills.Count == 0 ? null : _fills.Max(f => f.ExecutedAtUtc);
+        var executedAt = contract.Expiration.ExpiryFillTimeUtc(lastFill);
+        return Append(ExitSide, open, 0m, 0m, executedAt, nowUtc, FillReason.Expired);
     }
 
     /// <summary>True for an Open option whose expiration date is before today in New York.</summary>
