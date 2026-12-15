@@ -3,7 +3,7 @@
     <thead>
         <tr>
             <th>Target</th>
-            <th>Price</th>
+            <th>@PriceLabel</th>
             <th>% of position</th>
             @if (PlannedR is not null)
             {
@@ -59,6 +59,10 @@
 
     [Parameter]
     public bool Disabled { get; set; }
+
+    /// <summary>The price column's heading: Price for a stock, Premium for an option.</summary>
+    [Parameter]
+    public string PriceLabel { get; set; } = "Price";
 
     [Parameter]
     public EventCallback Changed { get; set; }

@@ -33,6 +33,48 @@ else
         <MudItem xs="12" md="8">
             <MudPaper Class="pa-4" Elevation="1">
                 <MudStack Spacing="3">
+                    <MudToggleGroup T="InstrumentType" Value="_instrument" ValueChanged="OnInstrumentChanged" SelectionMode="SelectionMode.SingleSelection"
+                                    Color="Color.Primary" CheckMark="false" data-testid="trade-instrument">
+                        <MudToggleItem Value="InstrumentType.Stock" Text="Stock" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "instrument-stock" })" />
+                        <MudToggleItem Value="InstrumentType.Option" Text="Option" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "instrument-option" })" />
+                    </MudToggleGroup>
+                    @if (IsOption)
+                    {
+                        <MudGrid Spacing="2" data-testid="option-contract">
+                            <MudItem xs="12" sm="6" md="3">
+                                <MudText Typo="Typo.caption">Call or put</MudText>
+                                <MudRadioGroup T="OptionType?" Value="_optionType" ValueChanged="OnOptionTypeChanged" data-testid="option-type">
+                                    <MudRadio T="OptionType?" Value="@((OptionType?)OptionType.Call)" Color="Color.Primary">Call</MudRadio>
+                                    <MudRadio T="OptionType?" Value="@((OptionType?)OptionType.Put)" Color="Color.Primary">Put</MudRadio>
+                                </MudRadioGroup>
+                                @if (ErrorFor("Contract.Type") is { } typeError)
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Error" data-testid="option-type-error">@typeError</MudText>
+                                }
+                            </MudItem>
+                            <MudItem xs="12" sm="6" md="3">
+                                <MudNumericField T="decimal?" Value="_strike" ValueChanged="OnStrikeChanged" Label="Strike" Variant="Variant.Outlined" HideSpinButtons="true"
+                                                 Error="@HasError("Contract.Strike")" ErrorText="@ErrorFor("Contract.Strike")"
+                                                 UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "option-strike" })" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6" md="3">
+                                <MudDatePicker @bind-Date="_expiration" Label="Expiration" Variant="Variant.Outlined" Editable="true" DateFormat="yyyy-MM-dd"
+                                               Placeholder="yyyy-mm-dd" Error="@HasError("Contract.ExpirationDate")" ErrorText="@ErrorFor("Contract.ExpirationDate")"
+                                               UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "option-expiration" })" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6" md="3">
+                                <MudNumericField T="int?" Value="_multiplier" ValueChanged="OnMultiplierChanged" Label="Multiplier" Variant="Variant.Outlined" HideSpinButtons="true"
+                                                 HelperText="Shares per contract" Error="@HasError("Contract.Multiplier")" ErrorText="@ErrorFor("Contract.Multiplier")"
+                                                 UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "option-multiplier" })" />
+                            </MudItem>
+                            @if (ErrorFor("Contract") is { } contractError)
+                            {
+                                <MudItem xs="12">
+                                    <MudText Typo="Typo.body2" Color="Color.Error" data-testid="option-contract-error">@contractError</MudText>
+                                </MudItem>
+                            }
+                        </MudGrid>
+                    }
                     <MudGrid Spacing="2">
                         <MudItem xs="12" sm="6">
                             <MudSelect T="Guid?" Value="_portfolioId" ValueChanged="OnPortfolioChanged" Label="Portfolio" Variant="Variant.Outlined"
@@ -64,19 +106,19 @@ else
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="12" sm="6">
-                            <MudNumericField T="decimal?" Value="_plannedEntry" ValueChanged="OnPlannedEntryChanged" Label="Planned entry" Variant="Variant.Outlined" HideSpinButtons="true"
+                            <MudNumericField T="decimal?" Value="_plannedEntry" ValueChanged="OnPlannedEntryChanged" Label="@(IsOption ? "Planned premium" : "Planned entry")" Variant="Variant.Outlined" HideSpinButtons="true"
                                              Error="@HasError("PlannedEntryPrice")" ErrorText="@ErrorFor("PlannedEntryPrice")"
                                              UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-planned-entry" })" />
                         </MudItem>
                         <MudItem xs="12" sm="6">
-                            <MudNumericField T="decimal?" Value="_initialStop" ValueChanged="OnInitialStopChanged" Label="Initial stop" Variant="Variant.Outlined" HideSpinButtons="true"
+                            <MudNumericField T="decimal?" Value="_initialStop" ValueChanged="OnInitialStopChanged" Label="@(IsOption ? "Stop premium" : "Initial stop")" Variant="Variant.Outlined" HideSpinButtons="true"
                                              Error="@HasError("InitialStop")" ErrorText="@ErrorFor("InitialStop")"
                                              UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-initial-stop" })" />
                         </MudItem>
                     </MudGrid>
 
                     <MudText Typo="Typo.h6">Targets</MudText>
-                    <TargetsEditor Rows="_targets" PlannedR="_plannedR" Error="@ErrorFor("Targets")" Changed="PreviewAsync" />
+                    <TargetsEditor Rows="_targets" PlannedR="_plannedR" Error="@ErrorFor("Targets")" Changed="PreviewAsync" PriceLabel="@(IsOption ? "Premium" : "Price")" />
 
                     <MudGrid Spacing="2">
                         <MudItem xs="12" sm="8">
@@ -100,12 +142,12 @@ else
                     {
                         <MudGrid Spacing="2" data-testid="first-fill">
                             <MudItem xs="12" sm="4">
-                                <MudNumericField T="decimal?" Value="_fillQuantity" ValueChanged="OnFillQuantityChanged" Label="@(_direction == TradeDirection.Long ? "Shares bought" : "Shares sold short")"
+                                <MudNumericField T="decimal?" Value="_fillQuantity" ValueChanged="OnFillQuantityChanged" Label="@QuantityLabel"
                                                  Variant="Variant.Outlined" HideSpinButtons="true" Error="@HasError("FirstFill.Quantity")" ErrorText="@ErrorFor("FirstFill.Quantity")"
                                                  UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-quantity" })" />
                             </MudItem>
                             <MudItem xs="12" sm="4">
-                                <MudNumericField T="decimal?" Value="_fillPrice" ValueChanged="OnFillPriceChanged" Label="Price" Variant="Variant.Outlined" HideSpinButtons="true"
+                                <MudNumericField T="decimal?" Value="_fillPrice" ValueChanged="OnFillPriceChanged" Label="@(IsOption ? "Premium" : "Price")" Variant="Variant.Outlined" HideSpinButtons="true"
                                                  Error="@HasError("FirstFill.Price")" ErrorText="@ErrorFor("FirstFill.Price")"
                                                  UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-price" })" />
                             </MudItem>
@@ -136,9 +178,15 @@ else
                     <tbody>
                         <tr><td>Risk %</td><td data-testid="preview-risk">@(_preview?.RiskPercent is { } risk ? TradeFormat.Percent(risk) : _initialStop is null ? TradeFormat.NoStop : TradeFormat.None)</td></tr>
                         <tr><td>Position size %</td><td data-testid="preview-size">@TradeFormat.Percent(_preview?.PositionSizePercent)</td></tr>
+                        @if (IsOption)
+                        {
+                            <tr><td>Notional %</td><td data-testid="preview-notional">@TradeFormat.Percent(_preview?.NotionalPercent)</td></tr>
+                        }
                     </tbody>
                 </MudSimpleTable>
-                <MudText Typo="Typo.caption">Risk % and size % need a first fill; planned R per target shows in the targets table.</MudText>
+                <MudText Typo="Typo.caption">@(IsOption
+                    ? "Risk %, size % and notional % need a first fill; notional % is strike × multiplier × contracts against the balance."
+                    : "Risk % and size % need a first fill; planned R per target shows in the targets table.")</MudText>
             </MudPaper>
         </MudItem>
     </MudGrid>
@@ -146,6 +194,11 @@ else
 
 @code {
     private TradeFormOptions? _options;
+    private InstrumentType _instrument = InstrumentType.Stock;
+    private OptionType? _optionType = OptionType.Call;
+    private decimal? _strike;
+    private DateTime? _expiration;
+    private int? _multiplier = ContractMultiplier.Default;
     private IReadOnlyDictionary<string, string[]> _errors = new Dictionary<string, string[]>();
     private Guid? _portfolioId;
     private string _symbol = string.Empty;
@@ -172,17 +225,36 @@ else
         await Time.InitializeAsync();
         _options = await Dispatcher.Send(new GetTradeFormOptionsQuery());
         _targets = TargetRowModel.Rows(_options.TargetCount);
+        _multiplier = _options.DefaultMultiplier;
         _portfolioId = _options.Portfolios.Count == 1 ? _options.Portfolios[0].Id : null;
         var now = Time.ToLocal(Clock.UtcNow);
         _fillDate = now.Date;
         _fillTime = new TimeSpan(now.Hour, now.Minute, 0);
     }
 
+    private bool IsOption => _instrument == InstrumentType.Option;
+
+    private string QuantityLabel => IsOption
+        ? "Contracts"
+        : _direction == TradeDirection.Long ? "Shares bought" : "Shares sold short";
+
     private bool HasError(string field) => _errors.ContainsKey(field);
 
     private string? ErrorFor(string field) => _errors.TryGetValue(field, out var messages) ? string.Join(" ", messages) : null;
 
     private Task OnPortfolioChanged(Guid? value) => Set(() => _portfolioId = value);
+
+    private Task OnInstrumentChanged(InstrumentType value) => Set(() =>
+    {
+        _instrument = value;
+        _errors = new Dictionary<string, string[]>();
+    });
+
+    private Task OnOptionTypeChanged(OptionType? value) => Set(() => _optionType = value);
+
+    private Task OnStrikeChanged(decimal? value) => Set(() => _strike = value);
+
+    private Task OnMultiplierChanged(int? value) => Set(() => _multiplier = value);
 
     private Task OnDirectionChanged(TradeDirection value) => Set(() => _direction = value);
 
@@ -212,7 +284,10 @@ else
                 _initialStop,
                 _targets.Select(t => t.ToRow()).ToList(),
                 _entered ? _fillQuantity : null,
-                _entered ? _fillPrice : null));
+                _entered ? _fillPrice : null,
+                _instrument,
+                IsOption ? _strike : null,
+                IsOption ? _multiplier : null));
             _plannedR = _preview.Targets.ToDictionary(t => t.Number, t => t.PlannedR);
         }
         catch (Exception ex) when (UiErrors.IsExpected(ex))
@@ -233,6 +308,18 @@ else
         return new FirstFillInput(_fillQuantity ?? 0m, _fillPrice ?? 0m, _fillFees ?? 0m, Time.LocalToUtc(local));
     }
 
+    private OptionContractInput? Contract() => IsOption
+        ? new OptionContractInput(_optionType, _strike, _expiration is { } date ? DateOnly.FromDateTime(date) : null, _multiplier ?? 0)
+        : null;
+
+    private string SavedName()
+    {
+        var symbol = Symbol.Normalize(_symbol);
+        return IsOption && _optionType is { } type && _strike is { } strike && _expiration is { } date
+            ? OptionContract.FormatLabel(symbol, type, strike, DateOnly.FromDateTime(date))
+            : symbol;
+    }
+
     private async Task SaveAsync()
     {
         _saving = true;
@@ -250,8 +337,10 @@ else
                 _setup,
                 _notes,
                 _rating == 0 ? null : _rating,
-                FirstFill()));
-            Snackbar.Add($"Saved {Symbol.Normalize(_symbol)}.", Severity.Success);
+                FirstFill(),
+                _instrument,
+                Contract()));
+            Snackbar.Add($"Saved {SavedName()}.", Severity.Success);
             Navigation.NavigateTo($"/trades/{id}");
         }
         catch (RequestValidationException ex)
