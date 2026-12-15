@@ -57,6 +57,15 @@ public static class TradeFormat
         return s.TotalHours >= 1 ? string.Create(Invariant, $"{(int)s.TotalHours}h {s.Minutes}m") : string.Create(Invariant, $"{Math.Max(0, (int)s.TotalMinutes)}m");
     }
 
+    /// <summary>Days to expiration, or a dash for a stock.</summary>
+    public static string Days(int? days) => days is { } d ? d.ToString(Invariant) : None;
+
+    /// <summary>A contract count; "Hidden" when amounts are hidden and the server sent none.</summary>
+    public static string Contracts(decimal? quantity, bool amountsHidden) =>
+        quantity is { } q ? q.ToString("#,0", Invariant) : amountsHidden ? Hidden : None;
+
+    public static string CallOrPut(OptionType type) => type == OptionType.Call ? "Call" : "Put";
+
     public static string Direction(TradeDirection direction) => direction == TradeDirection.Long ? "Long" : "Short";
 
     public static Color StatusColor(TradeStatus status) => status switch

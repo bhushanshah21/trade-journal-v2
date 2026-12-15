@@ -99,4 +99,66 @@ public sealed class OptionPagesTests : WebTestContext
         cut.Markup.Should().Contain("Multiplier must be a whole number from 1 to 10,000.");
         Trades.Items.Should().BeEmpty();
     }
+
+    [Fact]
+    public void Criteria_14_and_15_the_options_filter_shows_contract_labels_the_past_expiration_chip_and_dte_on_request()
+    {
+        Clock.UtcNow = Now;
+        var portfolio = Portfolios.Seed(UserId, balance: 25_000m);
+        var stock = new Trade(UserId, portfolio.Id, Symbol.Create("MSFT"), TradeDirection.Long, null, Price.Create(100m), null, null, null, T0);
+        stock.AddFill(FillSide.Buy, Quantity.Create(10m), Price.Create(100m), 0m, T0, T0);
+        Trades.Seed(stock);
+        SeedLongCall(portfolio.Id);
+        var pastPut = SeedShortPut(portfolio.Id, "SPY");
+        var expiredPut = SeedShortPut(portfolio.Id, "QQQ");
+        expiredPut.CloseAsExpired(Now);
+
+        var cut = Render<Trades>();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-symbol]").Should().HaveCount(4));
+        cut.Find("[data-testid=filter-instrument-options]").Click();
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-symbol]").Select(e => e.TextContent.Trim()).Should()
+            .BeEquivalentTo("AAPL 15 Jan 2027 200 C", "SPY 11 Dec 2026 500 P", "QQQ 11 Dec 2026 500 P"));
+        var chip = cut.Find("[data-testid=trade-past-expiration]");
+        chip.TextContent.Should().Contain("Past expiration");
+        chip.Closest("tr")!.QuerySelector("[data-testid=trade-symbol]")!.GetAttribute("href").Should().Be($"/trades/{pastPut.Id}");
+        cut.FindAll("[data-testid=trade-past-expiration]").Should().ContainSingle("a closed option past its expiration has no chip");
+        cut.FindAll("[data-testid=trade-dte]").Should().BeEmpty("the DTE column is hidden by default");
+
+        cut.Find("[data-testid=show-dte]").Change(true);
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-dte]").Select(e => e.TextContent).Should().Contain("32"));
+
+        cut.Find("[data-testid=filter-instrument-stocks]").Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-symbol]").Select(e => e.TextContent.Trim()).Should().Equal("MSFT"));
+    }
+
+    private static readonly DateTimeOffset T0 = new(2026, 12, 7, 15, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Tuesday 2026-12-15, after the puts' expiration on Friday 2026-12-11.</summary>
+    private static readonly DateTimeOffset Now = new(2026, 12, 15, 15, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Monday 2026-12-14 10:00 in New York.</summary>
+    private static readonly DateTimeOffset FirstBuy = new(2026, 12, 14, 15, 0, 0, TimeSpan.Zero);
+
+    /// <summary>A long AAPL 200 call expiring 2027-01-15, planned at 5.00 with a 3.00 stop, 2 contracts bought on 2026-12-14.</summary>
+    private Trade SeedLongCall(Guid portfolioId, decimal contracts = 2m, decimal fees = 0m)
+    {
+        var contract = new OptionContract(OptionType.Call, Strike.Create(200m), OptionExpiration.Create(new DateOnly(2027, 1, 15), Now), ContractMultiplier.Create(100));
+        var trade = new Trade(UserId, portfolioId, Symbol.Create("AAPL"), TradeDirection.Long, null, Price.Create(5m), null, null, null, FirstBuy,
+            InstrumentType.Option, contract);
+        trade.SetInitialStop(Price.Create(3m), FirstBuy);
+        trade.AddFill(FillSide.Buy, Quantity.Create(contracts), Price.Create(5m), fees, FirstBuy, Now);
+        return Trades.Seed(trade);
+    }
+
+    /// <summary>A short 500 put that expired on 2026-12-11, 1 contract sold at 4.00 on 2026-12-07 with an 8.00 stop.</summary>
+    private Trade SeedShortPut(Guid portfolioId, string symbol)
+    {
+        var contract = new OptionContract(OptionType.Put, Strike.Create(500m), OptionExpiration.Create(new DateOnly(2026, 12, 11), Now), ContractMultiplier.Create(100));
+        var trade = new Trade(UserId, portfolioId, Symbol.Create(symbol), TradeDirection.Short, null, null, null, null, null, T0, InstrumentType.Option, contract);
+        trade.AddFill(FillSide.Sell, Quantity.Create(1m), Price.Create(4m), 0m, T0, Now);
+        trade.SetInitialStop(Price.Create(8m), T0);
+        return Trades.Seed(trade);
+    }
 }
