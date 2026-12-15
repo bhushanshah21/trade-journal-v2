@@ -5,7 +5,9 @@ using TradeJournal.Domain.Common;
 namespace TradeJournal.Domain.Trades;
 
 /// <summary>
-/// A stock trade in one of the owner's portfolios: the plan (planned entry, stop, targets), the fills, and the notes.
+/// A stock or single-leg option trade in one of the owner's portfolios: the plan (planned entry, stop, targets), the fills,
+/// and the notes. For an option, prices on fills, stops and targets are the premium per share, and the contract (call or
+/// put, strike, expiration, multiplier) is stored on the trade; a stock has a multiplier of 1 and no contract.
 /// Status, open and close times and the automatic Day or Swing label are derived from the fills on every change.
 /// Fills, stops and targets change only through this class, and every change moves <see cref="UpdatedAtUtc"/> so the
 /// trade row's version moves and concurrent edits to any part of a trade conflict.
@@ -14,6 +16,9 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 {
     /// <summary>How far in the future a fill time may be, to allow for clock differences.</summary>
     public static readonly TimeSpan FutureFillTolerance = TimeSpan.FromMinutes(5);
+
+    public const string ContractLockedMessage = "The contract can't change once the trade has fills.";
+    public const string NotAnOptionMessage = "Only an option trade has a contract.";
 
     private readonly List<TradeFill> _fills = [];
     private readonly List<TradeStop> _stops = [];
@@ -24,6 +29,8 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
     }
 
     /// <param name="style">The style the user picked, or null to leave it automatic (Day unless held past a New York date).</param>
+    /// <param name="instrument">Stock or Option; chosen here and never changed.</param>
+    /// <param name="contract">The option contract: required for an option, null for a stock.</param>
     public Trade(
         Guid ownerUserId,
         Guid portfolioId,
@@ -34,7 +41,9 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
         string? setup,
         string? notes,
         Rating? rating,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        InstrumentType instrument = InstrumentType.Stock,
+        OptionContract? contract = null)
     {
         ArgumentNullException.ThrowIfNull(symbol);
         if (ownerUserId == Guid.Empty)
@@ -48,11 +57,18 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
         }
 
         EnsureText(setup, notes);
+        EnsureInstrument(instrument, contract);
 
         Id = Guid.CreateVersion7(nowUtc);
         OwnerUserId = ownerUserId;
         PortfolioId = portfolioId;
-        Instrument = InstrumentType.Stock;
+        Instrument = instrument;
+        Multiplier = ContractMultiplier.Stock;
+        if (contract is not null)
+        {
+            SetContract(contract);
+        }
+
         Symbol = symbol.Value;
         Direction = direction;
         Style = style ?? TradeStyle.Day;
@@ -74,7 +90,34 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     public InstrumentType Instrument { get; private set; }
 
+    /// <summary>For an option, the underlying's symbol.</summary>
     public string Symbol { get; private set; } = string.Empty;
+
+    /// <summary>Shares per contract: 1 for a stock, 1 to 10,000 (usually 100) for an option. Dollar figures are scaled by it.</summary>
+    public int Multiplier { get; private set; } = ContractMultiplier.Stock;
+
+    /// <summary>Call or put; null for a stock.</summary>
+    public OptionType? OptionType { get; private set; }
+
+    /// <summary>The option's strike; null for a stock.</summary>
+    public decimal? StrikePrice { get; private set; }
+
+    /// <summary>The option's expiration date in New York; null for a stock.</summary>
+    public DateOnly? ExpirationDate { get; private set; }
+
+    public bool IsOption => Instrument == InstrumentType.Option;
+
+    /// <summary>The option contract built from the stored fields, or null for a stock.</summary>
+    public OptionContract? Contract =>
+        IsOption && OptionType is { } type && StrikePrice is { } strike && ExpirationDate is { } expiration
+            ? new OptionContract(type, Strike.Create(strike), OptionExpiration.FromStored(expiration), ContractMultiplier.Create(Multiplier))
+            : null;
+
+    /// <summary>The contract label for an option (for example <c>AAPL 15 Jan 2027 200 C</c>), or the symbol for a stock.</summary>
+    public string DisplayName =>
+        IsOption && OptionType is { } type && StrikePrice is { } strike && ExpirationDate is { } expiration
+            ? OptionContract.FormatLabel(Symbol, type, strike, expiration)
+            : Symbol;
 
     public TradeDirection Direction { get; private set; }
 
@@ -353,6 +396,37 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
     /// <summary>The number of target rows the form shows and accepts: max(the admin setting, the rows in use).</summary>
     public int AllowedTargetRows(int setting) => Math.Min(TradeTarget.MaxNumber, Math.Max(setting, TargetRowsInUse));
 
+    // ------------------------------------------------------------------ contract
+
+    /// <summary>
+    /// Changes an option's contract (call or put, strike, expiration, multiplier). Allowed only while the trade has no fills,
+    /// like the direction. Stops and targets are on the premium, so they don't need re-checking.
+    /// </summary>
+    /// <returns>True when anything changed.</returns>
+    public bool EditContract(OptionContract contract, DateTimeOffset nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        EnsureNotDeleted();
+        if (!IsOption)
+        {
+            throw new DomainException(NotAnOptionMessage);
+        }
+
+        if (_fills.Count > 0)
+        {
+            throw new DomainException(ContractLockedMessage);
+        }
+
+        if (contract == Contract)
+        {
+            return false;
+        }
+
+        SetContract(contract);
+        Touch(nowUtc);
+        return true;
+    }
+
     // ------------------------------------------------------------------ details
 
     /// <summary>
@@ -553,6 +627,29 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
     }
 
     private void Touch(DateTimeOffset nowUtc) => UpdatedAtUtc = nowUtc;
+
+    private void SetContract(OptionContract contract)
+    {
+        OptionType = contract.Type;
+        StrikePrice = contract.Strike.Value;
+        ExpirationDate = contract.Expiration.Value;
+        Multiplier = contract.Multiplier.Value;
+    }
+
+    private static void EnsureInstrument(InstrumentType instrument, OptionContract? contract)
+    {
+        switch (instrument)
+        {
+            case InstrumentType.Stock when contract is not null:
+                throw new DomainException("A stock trade has no option contract.");
+            case InstrumentType.Option when contract is null:
+                throw new DomainException("An option trade needs its contract: call or put, strike, expiration and multiplier.");
+            case InstrumentType.Stock or InstrumentType.Option:
+                return;
+            default:
+                throw new DomainException("Choose stock or option.");
+        }
+    }
 
     private TradeFill FindFill(Guid fillId) =>
         _fills.FirstOrDefault(f => f.Id == fillId) ?? throw new DomainException("This fill no longer exists.");
