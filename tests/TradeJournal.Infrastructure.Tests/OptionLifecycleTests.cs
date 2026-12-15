@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using TradeJournal.Application.Abstractions;
 using TradeJournal.Application.Auditing;
 using TradeJournal.Application.Exceptions;
 using TradeJournal.Application.Messaging;
@@ -126,6 +128,47 @@ public sealed class OptionLifecycleTests(PostgresFixture fixture)
             ExecutedAtUtc = new DateTimeOffset(2026, 12, 11, 21, 0, 0, TimeSpan.Zero),
         });
         dto.Metrics.Should().BeEquivalentTo(new { NetPnl = (decimal?)400m, RMultiple = (decimal?)1m });
+    }
+
+    [Fact]
+    public async Task D1_criterion_8_close_as_expired_after_a_late_first_buy_audits_the_fill_at_that_time_and_the_trade_update()
+    {
+        // 2027-01-15 17:00 and 22:00 in New York (UTC-5).
+        var lateBuy = new DateTimeOffset(2027, 1, 15, 22, 0, 0, TimeSpan.Zero);
+        var clock = new FixedClock(new DateTimeOffset(2027, 1, 16, 3, 0, 0, TimeSpan.Zero));
+        await using var host = await TestHost.CreateAsync(fixture, configure: s => s.TryAddSingleton<IDateTimeProvider>(clock));
+        var owner = await host.CreateUserAsync("owner@example.com", roles: Roles.User);
+        var portfolioId = await SendAsync(host, owner, new CreatePortfolioCommand("Main", "USD", 25_000m));
+        var id = await SendAsync(host, owner, LongCall(portfolioId, new FirstFillInput(1m, 5m, 0m, lateBuy)));
+
+        var fillId = await SendAsync(host, owner, new CloseAsExpiredCommand(id, await VersionAsync(host, owner, id)), "corr-late-expire");
+
+        var rows = (await TradeAuditAsync(host)).Where(r => r.CorrelationId == "corr-late-expire").ToList();
+        rows.Select(r => (r.EntityType, r.Action)).Should().BeEquivalentTo([(nameof(TradeFill), AuditAction.Create), (nameof(Trade), AuditAction.Update)]);
+        var fillRow = rows.Single(r => r.EntityType == nameof(TradeFill));
+        fillRow.EntityKey.Should().Contain(fillId.ToString());
+        using (var fill = JsonDocument.Parse(fillRow.AfterJson!))
+        {
+            fill.RootElement.GetProperty("ExecutedAtUtc").GetDateTimeOffset().Should().Be(lateBuy);
+            fill.RootElement.GetProperty("Reason").GetString().Should().Be("Expired");
+            fill.RootElement.GetProperty("Side").GetString().Should().Be("Sell");
+            fill.RootElement.GetProperty("Price").GetDecimal().Should().Be(0m);
+        }
+
+        var update = rows.Single(r => r.EntityType == nameof(Trade));
+        update.BeforeJson.Compact().Should().Contain("\"Status\":\"Open\"");
+        update.AfterJson.Compact().Should().Contain("\"Status\":\"Closed\"");
+        using (var trade = JsonDocument.Parse(update.AfterJson!))
+        {
+            trade.RootElement.GetProperty("ClosedAtUtc").GetDateTimeOffset().Should().Be(lateBuy);
+        }
+
+        await using var raw = host.RawContext();
+        var stored = await raw.TradeFills.AsNoTracking().SingleAsync(f => f.Id == fillId);
+        stored.ExecutedAtUtc.Should().Be(lateBuy);
+        var dto = await SendAsync(host, owner, new GetMyTradeQuery(id));
+        dto.Status.Should().Be(TradeStatus.Closed);
+        dto.Metrics.NetPnl.Should().Be(-500m);
     }
 
     [Fact]
@@ -363,5 +406,10 @@ public sealed class OptionLifecycleTests(PostgresFixture fixture)
     {
         using var doc = JsonDocument.Parse(json!);
         return doc.RootElement.EnumerateObject().Select(p => p.Name).ToList();
+    }
+
+    private sealed class FixedClock(DateTimeOffset utcNow) : IDateTimeProvider
+    {
+        public DateTimeOffset UtcNow { get; } = utcNow;
     }
 }
