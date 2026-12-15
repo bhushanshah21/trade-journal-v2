@@ -55,5 +55,7 @@ Slash commands:
 - `/log-intervention <slug> <reason>`: records that a person had to step in.
 - `/agent-metrics [slug]`: per-feature numbers.
 
+Software factory (a second, more automated workflow): `/factory <feature>` runs spec-writer -> builder -> four parallel reviewers (security, ux, ui, code) -> approver, on branch `factory/<job-id>` in a worktree under `.worktrees/`, and merges to main locally on APPROVE (never pushes). The loop and commands are in `.claude/skills/factory/SKILL.md`; state and reports live in `factory/` (board.json, jobs/<id>/). The visual board is `factory/dashboard.html`.
+
 ## Observability
 Agent runs are measured (time, tokens, results, rework loops, build and test failures, human interventions, lead time) and sent to Langfuse. See `docs/observability.md`. Each run appends one line to `metrics/agent-runs.jsonl`; only append to it, never rewrite it, and commit it with the feature. Langfuse keys come from environment variables or the gitignored `.claude/settings.local.json`, never from a committed file.

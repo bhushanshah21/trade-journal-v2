@@ -18,6 +18,12 @@ This repo is built by three Claude Code agents in `.claude/agents/`: **planner**
 
 You can also call an agent directly by name, for example: "Use the planner agent. Feature: portfolios. Plan portfolios with a starting balance." Type `/agents` to see them.
 
+### The software factory
+
+`/factory <feature>` runs a feature through a fixed loop: **spec-writer** writes `spec.md`, **builder** builds it on `factory/<job-id>`, then **security**, **ux**, **ui** and **code** reviewers check it in parallel. Any CHANGES verdict sends the job back to the same builder, at most twice. When every review passes, the **approver** merges to main or escalates to you. Other commands: `/factory next` (first unchecked item in `factory/backlog.md`), `/factory approve <job-id>`, `/factory rework <job-id> <note>`. The loop diagram and every rule are in `.claude/skills/factory/SKILL.md`.
+
+Watch it live: `cd factory && python -m http.server 8000`, then open http://localhost:8000/dashboard.html (`?demo` shows sample data). Click a card to read its spec, build notes, reviews and decision.
+
 Agent performance is tracked in Langfuse and in `metrics/agent-runs.jsonl`; setup and where the keys go are in `docs/observability.md`.
 
 ## Running it
