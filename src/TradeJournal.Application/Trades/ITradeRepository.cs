@@ -3,14 +3,18 @@ using TradeJournal.Domain.Trades;
 
 namespace TradeJournal.Application.Trades;
 
-/// <summary>Filters for the trade list. Dates match the trade's open time, or its created time while it is planned.</summary>
+/// <summary>
+/// Filters for the trade list. Dates match the trade's open time, or its created time while it is planned. A null
+/// <see cref="Instrument"/> lists stocks and options.
+/// </summary>
 public sealed record TradeListFilter(
     Guid? PortfolioId = null,
     TradeStatus? Status = null,
     string? Symbol = null,
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
-    bool IncludeDeleted = false);
+    bool IncludeDeleted = false,
+    InstrumentType? Instrument = null);
 
 /// <summary>
 /// Trade storage. Every read takes the owner's id: there is no way to read a trade without one. Trades are loaded with

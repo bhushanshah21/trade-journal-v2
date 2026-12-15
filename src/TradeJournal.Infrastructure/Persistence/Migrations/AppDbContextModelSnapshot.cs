@@ -390,6 +390,10 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("direction");
 
+                    b.Property<DateOnly?>("ExpirationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expiration_date");
+
                     b.Property<string>("Instrument")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -402,6 +406,12 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("is_deleted");
 
+                    b.Property<int>("Multiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("multiplier");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)")
@@ -410,6 +420,11 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("OpenedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("opened_at_utc");
+
+                    b.Property<string>("OptionType")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("option_type");
 
                     b.Property<Guid>("OwnerUserId")
                         .HasColumnType("uuid")
@@ -438,6 +453,11 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("status");
+
+                    b.Property<decimal?>("StrikePrice")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("strike_price");
 
                     b.Property<string>("Style")
                         .IsRequired()
@@ -471,6 +491,13 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                     b.HasIndex("PortfolioId")
                         .HasDatabaseName("ix_trades_portfolio_id");
 
+                    b.HasIndex("OwnerUserId", "ExpirationDate")
+                        .HasDatabaseName("ix_trades_owner_user_id_expiration_date")
+                        .HasFilter("instrument = 'Option'");
+
+                    b.HasIndex("OwnerUserId", "Instrument")
+                        .HasDatabaseName("ix_trades_owner_user_id_instrument");
+
                     b.HasIndex("OwnerUserId", "PortfolioId")
                         .HasDatabaseName("ix_trades_owner_user_id_portfolio_id");
 
@@ -482,9 +509,13 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
 
                     b.ToTable("trades", null, t =>
                         {
+                            t.HasCheckConstraint("ck_trades_instrument_fields", "(instrument = 'Stock' AND option_type IS NULL AND strike_price IS NULL AND expiration_date IS NULL AND multiplier = 1) OR (instrument = 'Option' AND option_type IS NOT NULL AND strike_price IS NOT NULL AND expiration_date IS NOT NULL AND multiplier BETWEEN 1 AND 10000)");
+
                             t.HasCheckConstraint("ck_trades_planned_entry_positive", "planned_entry_price IS NULL OR planned_entry_price > 0");
 
                             t.HasCheckConstraint("ck_trades_rating_range", "rating IS NULL OR rating BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_trades_strike_positive", "strike_price IS NULL OR strike_price > 0");
                         });
                 });
 
@@ -521,6 +552,14 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("quantity");
 
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("Trade")
+                        .HasColumnName("reason");
+
                     b.Property<int>("Sequence")
                         .HasColumnType("integer")
                         .HasColumnName("sequence");
@@ -545,7 +584,7 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_trade_fills_fees_not_negative", "fees >= 0");
 
-                            t.HasCheckConstraint("ck_trade_fills_price_positive", "price > 0");
+                            t.HasCheckConstraint("ck_trade_fills_price_by_reason", "(reason = 'Expired' AND price = 0) OR (reason <> 'Expired' AND price > 0)");
 
                             t.HasCheckConstraint("ck_trade_fills_quantity_positive", "quantity > 0");
                         });

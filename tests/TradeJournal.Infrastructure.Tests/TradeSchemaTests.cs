@@ -36,7 +36,7 @@ public sealed class TradeSchemaTests(PostgresFixture fixture)
 
     [Theory]
     [InlineData("INSERT INTO trade_fills (id, trade_id, owner_user_id, side, quantity, price, fees, executed_at_utc, created_at_utc, sequence) VALUES (gen_random_uuid(), @t, @o, 'Buy', 0, 10, 0, now(), now(), 9)", "ck_trade_fills_quantity_positive")]
-    [InlineData("INSERT INTO trade_fills (id, trade_id, owner_user_id, side, quantity, price, fees, executed_at_utc, created_at_utc, sequence) VALUES (gen_random_uuid(), @t, @o, 'Buy', 1, -1, 0, now(), now(), 9)", "ck_trade_fills_price_positive")]
+    [InlineData("INSERT INTO trade_fills (id, trade_id, owner_user_id, side, quantity, price, fees, executed_at_utc, created_at_utc, sequence) VALUES (gen_random_uuid(), @t, @o, 'Buy', 1, -1, 0, now(), now(), 9)", "ck_trade_fills_price_by_reason")]
     [InlineData("INSERT INTO trade_fills (id, trade_id, owner_user_id, side, quantity, price, fees, executed_at_utc, created_at_utc, sequence) VALUES (gen_random_uuid(), @t, @o, 'Buy', 1, 10, -1, now(), now(), 9)", "ck_trade_fills_fees_not_negative")]
     [InlineData("INSERT INTO trade_targets (id, trade_id, owner_user_id, number, price, percent) VALUES (gen_random_uuid(), @t, @o, 11, 10, 10)", "ck_trade_targets_number_range")]
     [InlineData("INSERT INTO trade_targets (id, trade_id, owner_user_id, number, price, percent) VALUES (gen_random_uuid(), @t, @o, 2, 10, 101)", "ck_trade_targets_percent_range")]

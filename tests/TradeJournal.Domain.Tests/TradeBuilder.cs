@@ -19,6 +19,22 @@ internal static class TradeBuilder
     public static Trade Short(decimal? plannedEntry = 50m, TradeStyle? style = null) =>
         new(Owner, PortfolioId, Symbol.Create("TSLA"), TradeDirection.Short, style, Price.CreateOptional(plannedEntry), null, null, null, T0);
 
+    /// <summary>The usual expiration in the option tests: Friday 2027-01-15.</summary>
+    public static readonly DateOnly Expiry = new(2027, 1, 15);
+
+    public static OptionContract Contract(OptionType type, decimal strike, DateOnly? expiration = null, int multiplier = 100) =>
+        new(type, Strike.Create(strike), OptionExpiration.FromStored(expiration ?? Expiry), ContractMultiplier.Create(multiplier));
+
+    /// <summary>A bought call on AAPL, strike 200, expiring 2027-01-15, multiplier 100.</summary>
+    public static Trade LongCall(decimal? plannedEntry = 5m, TradeStyle? style = null, DateOnly? expiration = null, int multiplier = 100) =>
+        new(Owner, PortfolioId, Symbol.Create("AAPL"), TradeDirection.Long, style, Price.CreateOptional(plannedEntry), null, null, null, T0,
+            InstrumentType.Option, Contract(OptionType.Call, 200m, expiration, multiplier));
+
+    /// <summary>A sold put on SPY, strike 500, expiring 2027-01-15, multiplier 100.</summary>
+    public static Trade ShortPut(decimal? plannedEntry = 4m, TradeStyle? style = null, DateOnly? expiration = null) =>
+        new(Owner, PortfolioId, Symbol.Create("SPY"), TradeDirection.Short, style, Price.CreateOptional(plannedEntry), null, null, null, T0,
+            InstrumentType.Option, Contract(OptionType.Put, 500m, expiration));
+
     public static TradeFill Buy(this Trade trade, decimal quantity, decimal price, int minutes = 0, decimal fees = 0m) =>
         trade.AddFill(FillSide.Buy, Quantity.Create(quantity), Price.Create(price), fees, T0.AddMinutes(minutes), Now);
 

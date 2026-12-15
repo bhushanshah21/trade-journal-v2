@@ -10,7 +10,7 @@
 @inject NavigationManager Navigation
 @inject BrowserTime Time
 
-<PageTitle>@(_trade?.Symbol ?? "Trade")</PageTitle>
+<PageTitle>@(_trade?.DisplayName ?? "Trade")</PageTitle>
 
 @if (_missing)
 {
@@ -27,8 +27,20 @@ else
     var m = t.Metrics;
     <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-            <MudText Typo="Typo.h4" HtmlTag="h1" data-testid="trade-title">@t.Symbol</MudText>
+            <MudText Typo="Typo.h4" HtmlTag="h1" data-testid="trade-title">@t.DisplayName</MudText>
             <MudChip T="string" Size="Size.Small">@TradeFormat.Direction(t.Direction)</MudChip>
+            @if (t.OptionType is { } optionType)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Primary" data-testid="trade-option-type-chip">@TradeFormat.CallOrPut(optionType)</MudChip>
+            }
+            @if (t.DaysToExpiration is { } dte)
+            {
+                <MudChip T="string" Size="Size.Small" data-testid="trade-dte-chip">@dte DTE</MudChip>
+            }
+            @if (t.PastExpiration)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning" data-testid="trade-past-expiration">Past expiration</MudChip>
+            }
             <MudChip T="string" Size="Size.Small" data-testid="trade-style-chip">@t.Style@(t.StyleSetByUser ? string.Empty : " (auto)")</MudChip>
             <MudChip T="string" Size="Size.Small" Color="@TradeFormat.StatusColor(t.Status)" data-testid="trade-status-chip">@t.Status</MudChip>
             <MudText Typo="Typo.body2">@t.PortfolioName (@t.CurrencyCode)</MudText>
@@ -40,7 +52,14 @@ else
     </MudStack>
 
     <MudGrid Spacing="2" Class="mb-4" data-testid="trade-metrics">
-        @Tile("Open shares", TradeFormat.Shares(m.OpenQuantity, t.AmountsHidden), "metric-open-quantity")
+        @if (t.IsOption)
+        {
+            @Tile("Open contracts", TradeFormat.Contracts(m.OpenQuantity, t.AmountsHidden), "metric-open-quantity")
+        }
+        else
+        {
+            @Tile("Open shares", TradeFormat.Shares(m.OpenQuantity, t.AmountsHidden), "metric-open-quantity")
+        }
         @Tile("Avg entry", TradeFormat.Price(m.AverageEntry), "metric-avg-entry")
         @Tile("Avg exit", TradeFormat.Price(m.AverageExit), "metric-avg-exit")
         @Tile("Gross P&L", m.HasFills ? TradeFormat.Money(m.GrossPnl, t.CurrencyCode, t.AmountsHidden) : TradeFormat.None, "metric-gross-pnl")
@@ -51,6 +70,11 @@ else
         @Tile("Initial risk", m.HasStop && m.HasFills ? TradeFormat.Money(m.InitialRisk, t.CurrencyCode, t.AmountsHidden) : m.HasStop ? TradeFormat.None : TradeFormat.NoStop, "metric-risk")
         @Tile("Risk %", m.HasFills ? TradeFormat.RiskPercent(m.RiskPercent, m.HasStop) : TradeFormat.None, "metric-risk-percent")
         @Tile("Size %", TradeFormat.Percent(m.PositionSizePercent), "metric-size-percent")
+        @if (t.IsOption)
+        {
+            @Tile("Notional %", TradeFormat.Percent(m.NotionalPercent), "metric-notional-percent")
+            @Tile("Days to expiration", TradeFormat.Days(t.DaysToExpiration), "metric-dte")
+        }
         @Tile("R", m.HasFills ? TradeFormat.R(m.RMultiple, m.HasStop) : TradeFormat.None, "metric-r")
         @Tile("Active stop", TradeFormat.Price(m.ActiveStop), "metric-active-stop")
         @Tile("Holding time", TradeFormat.Holding(m.HoldingTime), "metric-holding")
@@ -64,6 +88,13 @@ else
                 {
                     <MudButton Variant="Variant.Outlined" OnClick="@(() => OpenFillAsync(null, ExitSide))" Disabled="_busy" data-testid="add-exit">Add exit</MudButton>
                 }
+                @if (t.IsOption && t.Status == TradeStatus.Open)
+                {
+                    <MudTooltip Text="@(t.CanCloseAsExpired ? "Buys or sells the open contracts at 0.00 at 4:00 PM New York on the expiration date." : TradeMessages.NotExpiredYet)">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.EventBusy" OnClick="CloseAsExpiredAsync"
+                                   Disabled="@(_busy || !t.CanCloseAsExpired)" data-testid="close-as-expired">Close as expired</MudButton>
+                    </MudTooltip>
+                }
             </MudStack>
             @if (t.Fills.Count == 0)
             {
@@ -72,18 +103,43 @@ else
             else
             {
                 <MudSimpleTable Dense="true" Hover="true" Elevation="0" data-testid="fills-table">
-                    <thead><tr><th>When</th><th>Side</th><th>Shares</th><th>Price</th><th>Fees</th><th></th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th>When</th>
+                            <th>Side</th>
+                            @if (t.IsOption)
+                            {
+                                <th>Reason</th>
+                            }
+                            <th>@(t.IsOption ? "Contracts" : "Shares")</th>
+                            <th>@(t.IsOption ? "Premium" : "Price")</th>
+                            <th>Fees</th>
+                            <th></th>
+                        </tr>
+                    </thead>
                     <tbody>
                         @foreach (var fill in t.Fills)
                         {
                             <tr data-testid="fill-row">
                                 <td>@Time.Format(fill.ExecutedAtUtc)</td>
-                                <td>@(fill.IsEntry ? "Entry" : "Exit") (@fill.Side)</td>
-                                <td data-testid="fill-row-quantity">@TradeFormat.Shares(fill.Quantity, t.AmountsHidden)</td>
+                                @if (t.IsOption)
+                                {
+                                    <td data-testid="fill-row-side">@TradeFormat.Side(true, t.Direction, fill.Side)</td>
+                                    <td data-testid="fill-row-reason">@TradeFormat.Reason(fill.Reason)</td>
+                                    <td data-testid="fill-row-quantity">@TradeFormat.Contracts(fill.Quantity, t.AmountsHidden)</td>
+                                }
+                                else
+                                {
+                                    <td data-testid="fill-row-side">@(fill.IsEntry ? "Entry" : "Exit") (@fill.Side)</td>
+                                    <td data-testid="fill-row-quantity">@TradeFormat.Shares(fill.Quantity, t.AmountsHidden)</td>
+                                }
                                 <td>@TradeFormat.Price(fill.Price)</td>
                                 <td data-testid="fill-row-fees">@TradeFormat.Money(fill.Fees, t.CurrencyCode, t.AmountsHidden)</td>
                                 <td style="text-align:right">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => OpenFillAsync(fill, null))" Disabled="_busy" aria-label="Edit fill" data-testid="edit-fill" />
+                                    @if (fill.Reason != FillReason.Expired)
+                                    {
+                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => OpenFillAsync(fill, null))" Disabled="_busy" aria-label="Edit fill" data-testid="edit-fill" />
+                                    }
                                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteFillAsync(fill))" Disabled="_busy" aria-label="Delete fill" data-testid="delete-fill" />
                                 </td>
                             </tr>
@@ -148,11 +204,51 @@ else
         </MudTabPanel>
 
         <MudTabPanel Text="Targets" data-testid="tab-targets">
-            <TargetsEditor Rows="_targets" PlannedR="@(t.Targets.ToDictionary(x => x.Number, x => x.PlannedR))" Error="@ErrorFor("Targets", "targets")" Disabled="_busy" />
+            <TargetsEditor Rows="_targets" PlannedR="@(t.Targets.ToDictionary(x => x.Number, x => x.PlannedR))" Error="@ErrorFor("Targets", "targets")" Disabled="_busy" PriceLabel="@(t.IsOption ? "Premium" : "Price")" />
             <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-2">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveTargetsAsync" Disabled="_busy" data-testid="save-targets">Save targets</MudButton>
             </MudStack>
         </MudTabPanel>
+
+        @if (t.IsOption)
+        {
+            <MudTabPanel Text="Contract" data-testid="tab-contract">
+                <MudGrid Spacing="2" data-testid="contract-section">
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudText Typo="Typo.caption">Call or put</MudText>
+                        <MudRadioGroup T="OptionType?" @bind-Value="_contractType" Disabled="@ContractLocked" data-testid="contract-type">
+                            <MudRadio T="OptionType?" Value="@((OptionType?)OptionType.Call)" Color="Color.Primary">Call</MudRadio>
+                            <MudRadio T="OptionType?" Value="@((OptionType?)OptionType.Put)" Color="Color.Primary">Put</MudRadio>
+                        </MudRadioGroup>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudNumericField T="decimal?" @bind-Value="_contractStrike" Label="Strike" Variant="Variant.Outlined" HideSpinButtons="true" ReadOnly="@ContractLocked"
+                                         Error="@HasError("Contract.Strike", "contract")" ErrorText="@ErrorFor("Contract.Strike", "contract")"
+                                         UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "contract-strike" })" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudDatePicker @bind-Date="_contractExpiration" Label="Expiration" Variant="Variant.Outlined" Editable="true" DateFormat="yyyy-MM-dd" ReadOnly="@ContractLocked"
+                                       Error="@HasError("Contract.ExpirationDate", "contract")" ErrorText="@ErrorFor("Contract.ExpirationDate", "contract")"
+                                       UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "contract-expiration" })" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudNumericField T="int?" @bind-Value="_contractMultiplier" Label="Multiplier" Variant="Variant.Outlined" HideSpinButtons="true" ReadOnly="@ContractLocked"
+                                         Error="@HasError("Contract.Multiplier", "contract")" ErrorText="@ErrorFor("Contract.Multiplier", "contract")"
+                                         UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "contract-multiplier" })" />
+                    </MudItem>
+                </MudGrid>
+                @if (ContractLocked)
+                {
+                    <MudText Typo="Typo.body2" Class="mt-2" data-testid="contract-locked">@TradeMessages.ContractLocked</MudText>
+                }
+                else
+                {
+                    <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveContractAsync" Disabled="_busy" data-testid="save-contract">Save contract</MudButton>
+                    </MudStack>
+                }
+            </MudTabPanel>
+        }
 
         <MudTabPanel Text="Details" data-testid="tab-details">
             <MudGrid Spacing="2">
@@ -164,7 +260,7 @@ else
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudNumericField T="decimal?" @bind-Value="_plannedEntry" Label="Planned entry" Variant="Variant.Outlined" HideSpinButtons="true"
+                    <MudNumericField T="decimal?" @bind-Value="_plannedEntry" Label="@(t.IsOption ? "Planned premium" : "Planned entry")" Variant="Variant.Outlined" HideSpinButtons="true"
                                      Error="@HasError("PlannedEntryPrice", "details")" ErrorText="@ErrorFor("PlannedEntryPrice", "details")"
                                      UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "detail-planned-entry" })" />
                 </MudItem>
@@ -205,9 +301,15 @@ else
     private string? _setup;
     private string? _notes;
     private int _rating;
+    private OptionType? _contractType;
+    private decimal? _contractStrike;
+    private DateTime? _contractExpiration;
+    private int? _contractMultiplier;
 
     [Parameter]
     public Guid Id { get; set; }
+
+    private bool ContractLocked => _trade is { Fills.Count: > 0 };
 
     private FillSide ExitSide => _trade?.Direction == TradeDirection.Short ? FillSide.Buy : FillSide.Sell;
 
@@ -238,6 +340,10 @@ else
         _setup = _trade.Setup;
         _notes = _trade.Notes;
         _rating = _trade.Rating ?? 0;
+        _contractType = _trade.OptionType;
+        _contractStrike = _trade.StrikePrice;
+        _contractExpiration = _trade.ExpirationDate?.ToDateTime(TimeOnly.MinValue);
+        _contractMultiplier = _trade.Multiplier;
     }
 
     private RenderFragment Tile(string label, string value, string testId) =>
@@ -269,6 +375,7 @@ else
             { d => d.AmountsHidden, _trade.AmountsHidden },
             { d => d.HasOpenPosition, _trade.Status == TradeStatus.Open },
             { d => d.InitialSide, side },
+            { d => d.IsOption, _trade.IsOption },
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
         var dialog = await DialogService.ShowAsync<FillDialog>(fill is null ? "Add fill" : "Edit fill", parameters, options);
@@ -314,6 +421,39 @@ else
         return RunAsync(new UpdateTradeDetailsCommand(_trade.Id, style, _plannedEntry, _setup, _notes, _rating == 0 ? null : _rating, _trade.Version), "Details saved.", "details");
     }
 
+    private Task SaveContractAsync()
+    {
+        if (_trade is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var contract = new OptionContractInput(
+            _contractType,
+            _contractStrike,
+            _contractExpiration is { } date ? DateOnly.FromDateTime(date) : null,
+            _contractMultiplier ?? 0);
+        return RunAsync(new UpdateOptionContractCommand(_trade.Id, contract, _trade.Version), "Contract saved.", "contract");
+    }
+
+    private async Task CloseAsExpiredAsync()
+    {
+        if (_trade is null)
+        {
+            return;
+        }
+
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Close as expired",
+            $"Close {_trade.DisplayName} as expired? The open contracts close at 0.00 at 4:00 PM New York on the expiration date. Delete the expiry fill to reopen the trade.",
+            yesText: "Close as expired",
+            cancelText: "Cancel");
+        if (confirmed == true && _trade is not null)
+        {
+            await RunAsync(new CloseAsExpiredCommand(_trade.Id, _trade.Version), "Closed as expired.", string.Empty);
+        }
+    }
+
     private async Task DeleteAsync()
     {
         if (_trade is null)
@@ -321,7 +461,7 @@ else
             return;
         }
 
-        var confirmed = await DialogService.ShowMessageBoxAsync("Delete trade", $"Delete {_trade.Symbol}? You can restore it from Show deleted on the Trades page.", yesText: "Delete", cancelText: "Cancel");
+        var confirmed = await DialogService.ShowMessageBoxAsync("Delete trade", $"Delete {_trade.DisplayName}? You can restore it from Show deleted on the Trades page.", yesText: "Delete", cancelText: "Cancel");
         if (confirmed != true)
         {
             return;
@@ -331,7 +471,7 @@ else
         try
         {
             await Dispatcher.Send(new DeleteTradeCommand(_trade.Id, _trade.Version));
-            Snackbar.Add($"Deleted {_trade.Symbol}.", Severity.Success);
+            Snackbar.Add($"Deleted {_trade.DisplayName}.", Severity.Success);
             Navigation.NavigateTo("/trades");
         }
         catch (NotFoundException)
@@ -350,7 +490,7 @@ else
         }
     }
 
-    private async Task RunAsync(IRequest<Unit> command, string success, string section)
+    private async Task RunAsync<TResponse>(IRequest<TResponse> command, string success, string section)
     {
         _busy = true;
         _errors = new Dictionary<string, string[]>();

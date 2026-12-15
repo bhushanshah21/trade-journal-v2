@@ -1,3 +1,5 @@
+using TradeJournal.Domain.Trades;
+
 namespace TradeJournal.Application.Trades;
 
 /// <summary>User-facing messages shared by the trade handlers, the repository and the pages.</summary>
@@ -18,4 +20,14 @@ public static class TradeMessages
     public const string CurrencyLocked = "You can't change the currency of a portfolio that has trades.";
 
     public const string NotDeleted = "This trade isn't deleted.";
+
+    public const string ContractLocked = Trade.ContractLockedMessage;
+
+    public const string NotExpiredYet = Trade.NotExpiredYetMessage;
+
+    public const string ExerciseLongOnly = Trade.ExerciseLongOnlyMessage;
+
+    public const string AssignmentShortOnly = Trade.AssignmentShortOnlyMessage;
+
+    public const string UseCloseAsExpired = Trade.UseCloseAsExpiredMessage;
 }

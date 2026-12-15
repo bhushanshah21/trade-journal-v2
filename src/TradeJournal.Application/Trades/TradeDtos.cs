@@ -4,7 +4,8 @@ namespace TradeJournal.Application.Trades;
 
 /// <summary>
 /// The calculated figures sent to the UI. When the owner hides dollar amounts, every money field (open quantity, entry
-/// cost, P&amp;L $, fees, risk $) is null; prices, %, R, size % and holding time are always sent when they can be computed.
+/// cost, P&amp;L $, fees, risk $) is null; prices, %, R, size %, notional % and holding time are always sent when they can
+/// be computed. Dollar figures are already scaled by an option's multiplier.
 /// </summary>
 public sealed record TradeMetricsDto(
     decimal? OpenQuantity,
@@ -24,10 +25,22 @@ public sealed record TradeMetricsDto(
     decimal? PositionSizePercent,
     TimeSpan? HoldingTime,
     bool HasFills,
-    bool HasStop);
+    bool HasStop,
+    decimal? NotionalPercent = null);
 
-/// <summary>A fill. <see cref="Quantity"/> and <see cref="Fees"/> are null while the owner hides dollar amounts.</summary>
-public sealed record FillDto(Guid Id, FillSide Side, bool IsEntry, decimal? Quantity, decimal Price, decimal? Fees, DateTimeOffset ExecutedAtUtc);
+/// <summary>
+/// A fill. <see cref="Quantity"/> (shares or contracts) and <see cref="Fees"/> are null while the owner hides dollar
+/// amounts. <see cref="Reason"/> is Trade, or for an option exit Expired, Exercised or Assigned.
+/// </summary>
+public sealed record FillDto(
+    Guid Id,
+    FillSide Side,
+    bool IsEntry,
+    decimal? Quantity,
+    decimal Price,
+    decimal? Fees,
+    DateTimeOffset ExecutedAtUtc,
+    FillReason Reason = FillReason.Trade);
 
 /// <summary>A row of the stop history, oldest first.</summary>
 public sealed record StopDto(Guid Id, decimal Price, DateTimeOffset SetAtUtc, bool IsInitial, bool IsActive);
@@ -35,7 +48,11 @@ public sealed record StopDto(Guid Id, decimal Price, DateTimeOffset SetAtUtc, bo
 /// <summary>A target with its planned R (null without a stop).</summary>
 public sealed record TargetDto(int Number, decimal Price, decimal Percent, decimal? PlannedR);
 
-/// <summary>A trade list row. Built only by <see cref="TradeMapper"/>.</summary>
+/// <summary>
+/// A trade list row. Built only by <see cref="TradeMapper"/>. For an option, <see cref="ContractLabel"/> is the contract as
+/// one label (for example <c>AAPL 15 Jan 2027 200 C</c>) and the contract fields are set; for a stock they are null and the
+/// multiplier is 1. None of them are money fields.
+/// </summary>
 public sealed record TradeSummaryDto(
     Guid Id,
     Guid PortfolioId,
@@ -51,7 +68,19 @@ public sealed record TradeSummaryDto(
     TradeMetricsDto Metrics,
     bool IsDeleted,
     bool AmountsHidden,
-    uint Version);
+    uint Version,
+    InstrumentType Instrument = InstrumentType.Stock,
+    string? ContractLabel = null,
+    OptionType? OptionType = null,
+    decimal? StrikePrice = null,
+    DateOnly? ExpirationDate = null,
+    int Multiplier = 1,
+    int? DaysToExpiration = null,
+    bool PastExpiration = false)
+{
+    /// <summary>The contract label for an option, the symbol for a stock.</summary>
+    public string DisplayName => ContractLabel ?? Symbol;
+}
 
 /// <summary>A trade with its fills, stop history, targets and figures. Built only by <see cref="TradeMapper"/>.</summary>
 /// <param name="TargetRows">How many target rows the form shows: max(the admin setting, the rows the trade already has).</param>
@@ -81,13 +110,31 @@ public sealed record TradeDetailDto(
     TradeMetricsDto Metrics,
     bool IsDeleted,
     bool AmountsHidden,
-    uint Version);
+    uint Version,
+    string? ContractLabel = null,
+    OptionType? OptionType = null,
+    decimal? StrikePrice = null,
+    DateOnly? ExpirationDate = null,
+    int Multiplier = 1,
+    int? DaysToExpiration = null,
+    bool PastExpiration = false,
+    bool CanCloseAsExpired = false)
+{
+    /// <summary>The contract label for an option, the symbol for a stock.</summary>
+    public string DisplayName => ContractLabel ?? Symbol;
+
+    public bool IsOption => Instrument == InstrumentType.Option;
+}
 
 /// <summary>A portfolio the user can put a trade in.</summary>
 public sealed record TradePortfolioOption(Guid Id, string Name, string CurrencyCode);
 
-/// <summary>What the new trade form needs: the user's active portfolios and the current target count.</summary>
-public sealed record TradeFormOptions(IReadOnlyList<TradePortfolioOption> Portfolios, int TargetCount, bool AmountsHidden);
+/// <summary>What the new trade form needs: the user's active portfolios, the current target count and the default option multiplier.</summary>
+public sealed record TradeFormOptions(
+    IReadOnlyList<TradePortfolioOption> Portfolios,
+    int TargetCount,
+    bool AmountsHidden,
+    int DefaultMultiplier = ContractMultiplier.Default);
 
-/// <summary>The new trade form's live preview: only %, R and size %, never dollar amounts.</summary>
-public sealed record TradePreviewDto(decimal? RiskPercent, decimal? PositionSizePercent, IReadOnlyList<TargetDto> Targets);
+/// <summary>The new trade form's live preview: only %, R, size % and notional %, never dollar amounts.</summary>
+public sealed record TradePreviewDto(decimal? RiskPercent, decimal? PositionSizePercent, IReadOnlyList<TargetDto> Targets, decimal? NotionalPercent = null);

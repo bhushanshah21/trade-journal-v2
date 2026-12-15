@@ -32,6 +32,11 @@ internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFac
             query = query.Where(t => t.Status == status);
         }
 
+        if (filter.Instrument is { } instrument)
+        {
+            query = query.Where(t => t.Instrument == instrument);
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.Symbol))
         {
             var symbol = Symbol.Normalize(filter.Symbol);

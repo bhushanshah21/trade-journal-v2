@@ -1,9 +1,29 @@
 namespace TradeJournal.Domain.Trades;
 
-/// <summary>What was traded. Only stocks for now; the options milestone adds Option without a data change.</summary>
+/// <summary>What was traded: shares of a stock, or a single-leg option (one call or one put).</summary>
 public enum InstrumentType
 {
     Stock,
+    Option,
+}
+
+/// <summary>A call (the right to buy the underlying at the strike) or a put (the right to sell it).</summary>
+public enum OptionType
+{
+    Call,
+    Put,
+}
+
+/// <summary>
+/// Why a fill happened. Trade is an ordinary buy or sell (the only reason for stocks). An option exit can also be the
+/// option expiring worthless, the holder exercising a bought option, or the writer being assigned on a sold option.
+/// </summary>
+public enum FillReason
+{
+    Trade,
+    Expired,
+    Exercised,
+    Assigned,
 }
 
 /// <summary>Long opens with a buy and exits with sells; short opens with a sell and exits with buys.</summary>

@@ -14,6 +14,7 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
     <MudText Typo="Typo.h4" HtmlTag="h1">Trades</MudText>
     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="4">
+        <MudSwitch T="bool" @bind-Value="_showDte" Color="Color.Primary" Label="Show DTE" data-testid="show-dte" />
         <MudSwitch T="bool" Value="_showDeleted" ValueChanged="OnShowDeletedChanged" Color="Color.Primary" Label="Show deleted" data-testid="show-deleted-trades" />
         <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade" />
     </MudStack>
@@ -48,6 +49,14 @@ else
                               DebounceInterval="300" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-symbol" })" />
             </MudItem>
             <MudItem xs="12" sm="6" md="4">
+                <MudToggleGroup T="string" Value="_instrument" ValueChanged="OnInstrumentChanged" SelectionMode="SelectionMode.SingleSelection" Color="Color.Primary"
+                                CheckMark="false" Size="Size.Small" data-testid="filter-instrument">
+                    <MudToggleItem Value="@AllInstruments" Text="All" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-instrument-all" })" />
+                    <MudToggleItem Value="@StocksOnly" Text="Stocks" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-instrument-stocks" })" />
+                    <MudToggleItem Value="@OptionsOnly" Text="Options" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-instrument-options" })" />
+                </MudToggleGroup>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="4">
                 <MudDateRangePicker Label="Opened between" DateRange="_range" DateRangeChanged="OnRangeChanged" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
         </MudGrid>
@@ -60,11 +69,15 @@ else
                 <CellTemplate>
                     @if (context.Item.IsDeleted)
                     {
-                        <span data-testid="trade-symbol">@context.Item.Symbol</span>
+                        <span data-testid="trade-symbol">@context.Item.DisplayName</span>
                     }
                     else
                     {
-                        <MudLink Href="@($"/trades/{context.Item.Id}")" data-testid="trade-symbol">@context.Item.Symbol</MudLink>
+                        <MudLink Href="@($"/trades/{context.Item.Id}")" data-testid="trade-symbol">@context.Item.DisplayName</MudLink>
+                    }
+                    @if (context.Item.PastExpiration)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" data-testid="trade-past-expiration">Past expiration</MudChip>
                     }
                 </CellTemplate>
             </TemplateColumn>
@@ -109,6 +122,9 @@ else
             <TemplateColumn T="TradeSummaryDto" Title="Holding time" Sortable="false">
                 <CellTemplate>@TradeFormat.Holding(context.Item.Metrics.HoldingTime)</CellTemplate>
             </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="DTE" Sortable="false" Hidden="@(!_showDte)">
+                <CellTemplate><span data-testid="trade-dte">@TradeFormat.Days(context.Item.DaysToExpiration)</span></CellTemplate>
+            </TemplateColumn>
             <TemplateColumn T="TradeSummaryDto" Title="" Sortable="false" CellStyle="text-align:right">
                 <CellTemplate>
                     @if (context.Item.IsDeleted)
@@ -141,13 +157,19 @@ else
     private Guid? _portfolioId;
     private TradeStatus? _status;
     private string? _symbol;
+    private const string AllInstruments = "All";
+    private const string StocksOnly = "Stocks";
+    private const string OptionsOnly = "Options";
+
     private DateRange? _range;
+    private string _instrument = AllInstruments;
+    private bool _showDte;
     private bool _showDeleted;
     private bool _busy;
 
     private bool HasPortfolios => _options is { Portfolios.Count: > 0 };
 
-    private bool Filtered => _portfolioId is not null || _status is not null || !string.IsNullOrWhiteSpace(_symbol) || _range?.Start is not null || _range?.End is not null || _showDeleted;
+    private bool Filtered => _portfolioId is not null || _status is not null || !string.IsNullOrWhiteSpace(_symbol) || _range?.Start is not null || _range?.End is not null || _showDeleted || _instrument != AllInstruments;
 
     protected override async Task OnInitializedAsync()
     {
@@ -163,7 +185,13 @@ else
             _symbol,
             _range?.Start is { } start ? Time.StartOfLocalDayUtc(start) : null,
             _range?.End is { } end ? Time.EndOfLocalDayUtc(end) : null,
-            _showDeleted);
+            _showDeleted,
+            _instrument switch
+            {
+                StocksOnly => InstrumentType.Stock,
+                OptionsOnly => InstrumentType.Option,
+                _ => null,
+            });
         var page = await Dispatcher.Send(new ListMyTradesQuery(filter, state.Page, state.PageSize), cancellationToken);
         return new GridData<TradeSummaryDto> { Items = page.Items, TotalItems = page.TotalCount };
     }
@@ -175,6 +203,8 @@ else
     private Task OnSymbolChanged(string? value) => Refilter(() => _symbol = value);
 
     private Task OnRangeChanged(DateRange? value) => Refilter(() => _range = value);
+
+    private Task OnInstrumentChanged(string value) => Refilter(() => _instrument = value ?? AllInstruments);
 
     private Task OnShowDeletedChanged(bool value) => Refilter(() => _showDeleted = value);
 
@@ -193,7 +223,7 @@ else
         try
         {
             await Dispatcher.Send(new RestoreTradeCommand(trade.Id));
-            Snackbar.Add($"Restored {trade.Symbol}.", Severity.Success);
+            Snackbar.Add($"Restored {trade.DisplayName}.", Severity.Success);
         }
         catch (NotFoundException)
         {
