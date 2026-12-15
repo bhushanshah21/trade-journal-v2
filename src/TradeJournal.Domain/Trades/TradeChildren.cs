@@ -13,14 +13,23 @@ public sealed class TradeFill : IAuditable, IOwnedByUser
     {
     }
 
-    internal TradeFill(Trade trade, int sequence, FillSide side, decimal quantity, decimal price, decimal fees, DateTimeOffset executedAtUtc, DateTimeOffset nowUtc)
+    internal TradeFill(
+        Trade trade,
+        int sequence,
+        FillSide side,
+        decimal quantity,
+        decimal price,
+        decimal fees,
+        DateTimeOffset executedAtUtc,
+        DateTimeOffset nowUtc,
+        FillReason reason = FillReason.Trade)
     {
         Id = Guid.CreateVersion7(nowUtc);
         TradeId = trade.Id;
         OwnerUserId = trade.OwnerUserId;
         Sequence = sequence;
         CreatedAtUtc = nowUtc;
-        Set(side, quantity, price, fees, executedAtUtc);
+        Set(side, quantity, price, fees, executedAtUtc, reason);
     }
 
     public Guid Id { get; private set; }
@@ -40,6 +49,9 @@ public sealed class TradeFill : IAuditable, IOwnedByUser
     [Money]
     public decimal Fees { get; private set; }
 
+    /// <summary>Trade for an ordinary buy or sell; an option exit can also be Expired, Exercised or Assigned.</summary>
+    public FillReason Reason { get; private set; }
+
     public DateTimeOffset ExecutedAtUtc { get; private set; }
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
@@ -47,8 +59,14 @@ public sealed class TradeFill : IAuditable, IOwnedByUser
     /// <summary>Creation order within the trade; breaks ties between fills with the same time.</summary>
     public int Sequence { get; private set; }
 
-    internal void Set(FillSide side, decimal quantity, decimal price, decimal fees, DateTimeOffset executedAtUtc)
+    internal void Set(FillSide side, decimal quantity, decimal price, decimal fees, DateTimeOffset executedAtUtc, FillReason reason)
     {
+        if (price == 0m ? reason != FillReason.Expired : price < 0m)
+        {
+            throw new DomainException("A fill's price must be more than 0, except an expiry at 0.");
+        }
+
+        Reason = reason;
         Side = side;
         Quantity = quantity;
         Price = price;
@@ -169,16 +187,20 @@ public sealed class OversellException : DomainException
     {
     }
 
-    public OversellException(TradeDirection direction, decimal held)
+    /// <param name="contracts">True for an option, where the position is counted in contracts rather than shares.</param>
+    public OversellException(TradeDirection direction, decimal held, bool contracts = false)
         : base(MessageWithoutQuantity(direction))
     {
         Direction = direction;
         Held = held;
+        Contracts = contracts;
     }
 
     public TradeDirection Direction { get; }
 
     public decimal Held { get; }
+
+    public bool Contracts { get; }
 
     /// <summary>The message used while dollar amounts are hidden: it leaves the share count out.</summary>
     public static string MessageWithoutQuantity(TradeDirection direction) =>
@@ -188,8 +210,9 @@ public sealed class OversellException : DomainException
     public string MessageWithQuantity()
     {
         var held = Held.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        var unit = !Contracts ? "shares" : Held == 1m ? "contract" : "contracts";
         return Direction == TradeDirection.Long
-            ? $"You can't sell more than the {held} shares you hold."
-            : $"You can't buy back more than the {held} shares you're short.";
+            ? $"You can't sell more than the {held} {unit} you hold."
+            : $"You can't buy back more than the {held} {unit} you're short.";
     }
 }

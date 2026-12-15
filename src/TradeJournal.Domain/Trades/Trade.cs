@@ -19,6 +19,10 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     public const string ContractLockedMessage = "The contract can't change once the trade has fills.";
     public const string NotAnOptionMessage = "Only an option trade has a contract.";
+    public const string NotExpiredYetMessage = "This option hasn't expired yet.";
+    public const string ExerciseLongOnlyMessage = "Exercise is for options you bought.";
+    public const string AssignmentShortOnlyMessage = "Assignment is for options you sold.";
+    public const string StockReasonMessage = "Expired, exercised and assigned are only for options.";
 
     private readonly List<TradeFill> _fills = [];
     private readonly List<TradeStop> _stops = [];
@@ -182,30 +186,30 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     // ------------------------------------------------------------------ fills
 
-    /// <summary>Adds a fill after checking that the whole sequence stays valid.</summary>
-    public TradeFill AddFill(FillSide side, Quantity quantity, Price price, decimal fees, DateTimeOffset executedAtUtc, DateTimeOffset nowUtc)
+    /// <summary>
+    /// Adds a fill after checking that the whole sequence stays valid. An option's quantity is a whole number of contracts,
+    /// and its exit can be Exercised (bought options) or Assigned (sold options); an expiry goes through
+    /// <see cref="CloseAsExpired"/>. A stock fill is always a Trade.
+    /// </summary>
+    public TradeFill AddFill(
+        FillSide side, Quantity quantity, Price price, decimal fees, DateTimeOffset executedAtUtc, DateTimeOffset nowUtc, FillReason reason = FillReason.Trade)
     {
         ArgumentNullException.ThrowIfNull(quantity);
         ArgumentNullException.ThrowIfNull(price);
         EnsureNotDeleted();
+        EnsureQuantity(quantity.Value);
+        EnsureReason(side, reason);
         EnsureFees(fees);
         EnsureNotInFuture(executedAtUtc, nowUtc);
-
-        var sequence = NextFillSequence();
-        var states = States().Append(new FillState(side, quantity.Value, price.Value, fees, executedAtUtc.ToUniversalTime(), sequence));
-        var result = Replay(states);
-
-        var fill = new TradeFill(this, sequence, side, quantity.Value, price.Value, fees, executedAtUtc, nowUtc);
-        _fills.Add(fill);
-        Apply(result, nowUtc);
-        return fill;
+        return Append(side, quantity.Value, price.Value, fees, executedAtUtc, nowUtc, reason);
     }
 
     /// <summary>
     /// Adds an exit for <paramref name="percent"/> of the position open at <paramref name="executedAtUtc"/>. The quantity is
-    /// rounded down to 4 decimal places; 100% always closes the position exactly.
+    /// rounded down to 4 decimal places (whole contracts for an option); 100% always closes the position exactly.
     /// </summary>
-    public TradeFill AddExitByPercent(decimal percent, Price price, decimal fees, DateTimeOffset executedAtUtc, DateTimeOffset nowUtc)
+    public TradeFill AddExitByPercent(
+        decimal percent, Price price, decimal fees, DateTimeOffset executedAtUtc, DateTimeOffset nowUtc, FillReason reason = FillReason.Trade)
     {
         ArgumentNullException.ThrowIfNull(price);
         EnsureNotDeleted();
@@ -222,48 +226,98 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
         var quantity = percent == ExitPercent.Max
             ? open
-            : decimal.Round(open * percent / 100m, Trades.Quantity.DecimalPlaces, MidpointRounding.ToZero);
+            : decimal.Round(open * percent / 100m, IsOption ? 0 : Trades.Quantity.DecimalPlaces, MidpointRounding.ToZero);
         if (quantity <= 0m)
         {
-            throw new DomainException("That % of the open position comes to less than the smallest quantity. Use a bigger %.");
+            throw new DomainException(IsOption
+                ? ContractQuantity.LessThanOneMessage
+                : "That % of the open position comes to less than the smallest quantity. Use a bigger %.");
         }
 
-        return AddFill(ExitSide, Trades.Quantity.Create(quantity), price, fees, executedAtUtc, nowUtc);
+        return AddFill(ExitSide, Trades.Quantity.Create(quantity), price, fees, executedAtUtc, nowUtc, reason);
     }
 
     /// <summary>
     /// Changes a fill after checking that the whole sequence stays valid. A null quantity or fees keeps the stored value
-    /// (the dialog sends null while dollar amounts are hidden).
+    /// (the dialog sends null while dollar amounts are hidden), and a null reason keeps the stored reason. An expiry fill
+    /// can't be edited; delete it instead.
     /// </summary>
     /// <returns>True when anything changed.</returns>
-    public bool EditFill(Guid fillId, FillSide side, Quantity? quantity, Price price, decimal? fees, DateTimeOffset executedAtUtc, DateTimeOffset nowUtc)
+    public bool EditFill(
+        Guid fillId,
+        FillSide side,
+        Quantity? quantity,
+        Price price,
+        decimal? fees,
+        DateTimeOffset executedAtUtc,
+        DateTimeOffset nowUtc,
+        FillReason? reason = null)
     {
         ArgumentNullException.ThrowIfNull(price);
         EnsureNotDeleted();
         var fill = FindFill(fillId);
+        if (fill.Reason == FillReason.Expired)
+        {
+            throw new DomainException("An expiry fill can't be edited. Delete it to reopen the trade.");
+        }
+
         var newQuantity = quantity?.Value ?? fill.Quantity;
         var newFees = fees ?? fill.Fees;
         var newTime = executedAtUtc.ToUniversalTime();
+        var newReason = reason ?? fill.Reason;
+        EnsureQuantity(newQuantity);
+        EnsureReason(side, newReason);
         EnsureFees(newFees);
         if (newTime != fill.ExecutedAtUtc)
         {
             EnsureNotInFuture(newTime, nowUtc);
         }
 
-        if (fill.Side == side && fill.Quantity == newQuantity && fill.Price == price.Value && fill.Fees == newFees && fill.ExecutedAtUtc == newTime)
+        if (fill.Side == side && fill.Quantity == newQuantity && fill.Price == price.Value && fill.Fees == newFees && fill.ExecutedAtUtc == newTime
+            && fill.Reason == newReason)
         {
             return false;
         }
 
         var states = _fills.Select(f => f.Id == fillId
-            ? new FillState(side, newQuantity, price.Value, newFees, newTime, f.Sequence)
+            ? new FillState(side, newQuantity, price.Value, newFees, newTime, f.Sequence, newReason)
             : State(f));
         var result = Replay(states);
 
-        fill.Set(side, newQuantity, price.Value, newFees, newTime);
+        fill.Set(side, newQuantity, price.Value, newFees, newTime, newReason);
         Apply(result, nowUtc);
         return true;
     }
+
+    /// <summary>
+    /// Closes an open option that expired worthless: one exit fill for the whole open position at price 0 with 0 fees,
+    /// reason Expired, dated 4:00 PM New York on the expiration date. Refused before the expiration date.
+    /// </summary>
+    public TradeFill CloseAsExpired(DateTimeOffset nowUtc)
+    {
+        EnsureNotDeleted();
+        if (Contract is not { } contract)
+        {
+            throw new DomainException("Only an option can expire.");
+        }
+
+        if (Status != TradeStatus.Open)
+        {
+            throw new DomainException("Only an open option can be closed as expired.");
+        }
+
+        if (TradeStyleRule.MarketDate(nowUtc) < contract.Expiration.Value)
+        {
+            throw new DomainException(NotExpiredYetMessage);
+        }
+
+        var open = Replay(States()).OpenQuantity;
+        return Append(ExitSide, open, 0m, 0m, contract.Expiration.MarketCloseUtc, nowUtc, FillReason.Expired);
+    }
+
+    /// <summary>True for an Open option whose expiration date is before today in New York.</summary>
+    public bool IsPastExpiration(DateTimeOffset nowUtc) =>
+        IsOption && Status == TradeStatus.Open && ExpirationDate is { } expiration && expiration < TradeStyleRule.MarketDate(nowUtc);
 
     /// <summary>Deletes a fill after checking that the remaining sequence stays valid. Deleting the last exit reopens the trade.</summary>
     public void RemoveFill(Guid fillId, DateTimeOffset nowUtc)
@@ -609,9 +663,65 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     internal IEnumerable<FillState> States() => _fills.Select(State);
 
-    private static FillState State(TradeFill f) => new(f.Side, f.Quantity, f.Price, f.Fees, f.ExecutedAtUtc, f.Sequence);
+    private static FillState State(TradeFill f) => new(f.Side, f.Quantity, f.Price, f.Fees, f.ExecutedAtUtc, f.Sequence, f.Reason);
 
-    private ReplayResult Replay(IEnumerable<FillState> states) => TradeReplay.Run(Direction, states);
+    private ReplayResult Replay(IEnumerable<FillState> states) => TradeReplay.Run(Direction, states, Contract);
+
+    private TradeFill Append(FillSide side, decimal quantity, decimal price, decimal fees, DateTimeOffset executedAtUtc, DateTimeOffset nowUtc, FillReason reason)
+    {
+        var sequence = NextFillSequence();
+        var states = States().Append(new FillState(side, quantity, price, fees, executedAtUtc.ToUniversalTime(), sequence, reason));
+        var result = Replay(states);
+
+        var fill = new TradeFill(this, sequence, side, quantity, price, fees, executedAtUtc, nowUtc, reason);
+        _fills.Add(fill);
+        Apply(result, nowUtc);
+        return fill;
+    }
+
+    private void EnsureQuantity(decimal quantity)
+    {
+        if (IsOption && ContractQuantity.Check(quantity) is { } error)
+        {
+            throw new DomainException(error);
+        }
+    }
+
+    /// <summary>A stock fill is always a Trade; an option exit can also be Exercised (long) or Assigned (short); Expired only by <see cref="CloseAsExpired"/>.</summary>
+    private void EnsureReason(FillSide side, FillReason reason)
+    {
+        if (reason == FillReason.Trade)
+        {
+            return;
+        }
+
+        if (!Enum.IsDefined(reason))
+        {
+            throw new DomainException("Choose a reason for the fill.");
+        }
+
+        if (!IsOption)
+        {
+            throw new DomainException(StockReasonMessage);
+        }
+
+        switch (reason)
+        {
+            case FillReason.Expired:
+                throw new DomainException("Use Close as expired to record an option expiring.");
+            case FillReason.Exercised when Direction != TradeDirection.Long:
+                throw new DomainException(ExerciseLongOnlyMessage);
+            case FillReason.Assigned when Direction != TradeDirection.Short:
+                throw new DomainException(AssignmentShortOnlyMessage);
+            default:
+                if (side != ExitSide)
+                {
+                    throw new DomainException("Exercise and assignment close a position, so they're only for an exit.");
+                }
+
+                break;
+        }
+    }
 
     private void Apply(ReplayResult result, DateTimeOffset nowUtc)
     {
