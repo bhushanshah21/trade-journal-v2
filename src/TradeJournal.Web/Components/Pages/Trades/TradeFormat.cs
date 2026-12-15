@@ -66,6 +66,33 @@ public static class TradeFormat
 
     public static string CallOrPut(OptionType type) => type == OptionType.Call ? "Call" : "Put";
 
+    /// <summary>
+    /// What a fill does: an option side reads Buy to open, Sell to close and so on; a stock keeps Entry or Exit with the side.
+    /// </summary>
+    public static string Side(bool isOption, TradeDirection direction, FillSide side) => (isOption, direction, side) switch
+    {
+        (true, TradeDirection.Long, FillSide.Buy) => "Buy to open",
+        (true, TradeDirection.Long, FillSide.Sell) => "Sell to close",
+        (true, TradeDirection.Short, FillSide.Sell) => "Sell to open",
+        (true, _, _) => "Buy to close",
+        (false, TradeDirection.Long, FillSide.Buy) => "Buy (entry)",
+        (false, TradeDirection.Long, FillSide.Sell) => "Sell (exit)",
+        (false, TradeDirection.Short, FillSide.Sell) => "Sell short (entry)",
+        _ => "Buy to cover (exit)",
+    };
+
+    public static string Reason(FillReason reason) => reason switch
+    {
+        FillReason.Expired => "Expired",
+        FillReason.Exercised => "Exercised",
+        FillReason.Assigned => "Assigned",
+        _ => "Trade",
+    };
+
+    /// <summary>The reasons an option exit can give: Trade, plus Exercised for a long or Assigned for a short. Expired comes only from Close as expired.</summary>
+    public static IReadOnlyList<FillReason> ExitReasons(TradeDirection direction) =>
+        direction == TradeDirection.Long ? [FillReason.Trade, FillReason.Exercised] : [FillReason.Trade, FillReason.Assigned];
+
     public static string Direction(TradeDirection direction) => direction == TradeDirection.Long ? "Long" : "Short";
 
     public static Color StatusColor(TradeStatus status) => status switch

@@ -16,9 +16,26 @@
                 <MudSelectItem T="FillSide" Value="FillSide.Sell">@SideLabel(FillSide.Sell)</MudSelectItem>
             </MudSelect>
 
+            @if (ShowsReason)
+            {
+                <div>
+                    <MudText Typo="Typo.caption">Reason</MudText>
+                    <MudRadioGroup T="FillReason" @bind-Value="_reason" data-testid="fill-reason">
+                        @foreach (var reason in TradeFormat.ExitReasons(Direction))
+                        {
+                            <MudRadio T="FillReason" Value="reason" Color="Color.Primary" data-testid="@($"fill-reason-{reason.ToString().ToLowerInvariant()}")">@TradeFormat.Reason(reason)</MudRadio>
+                        }
+                    </MudRadioGroup>
+                    @if (ErrorFor("Reason") is { } reasonError)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Error" data-testid="fill-reason-error">@reasonError</MudText>
+                    }
+                </div>
+            }
+
             @if (IsEditingHidden)
             {
-                <MudTextField T="string" Value="@TradeFormat.Hidden" Label="Shares" Variant="Variant.Outlined" ReadOnly="true"
+                <MudTextField T="string" Value="@TradeFormat.Hidden" Label="@QuantityLabel" Variant="Variant.Outlined" ReadOnly="true"
                               HelperText="Hidden. Turn off Hide dollar amounts in Settings to change it."
                               UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-quantity-hidden" })" />
             }
@@ -28,7 +45,7 @@
                 {
                     <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
                         <MudRadioGroup T="bool" Value="_byPercent" ValueChanged="OnModeChanged" data-testid="fill-mode">
-                            <MudRadio T="bool" Value="false" Color="Color.Primary">Shares</MudRadio>
+                            <MudRadio T="bool" Value="false" Color="Color.Primary">@QuantityLabel</MudRadio>
                             <MudRadio T="bool" Value="true" Color="Color.Primary" data-testid="fill-mode-percent">% of open position</MudRadio>
                         </MudRadioGroup>
                         <MudButton Variant="Variant.Outlined" OnClick="ClosePosition" data-testid="fill-close-position">Close position</MudButton>
@@ -43,13 +60,13 @@
                 }
                 else
                 {
-                    <MudNumericField T="decimal?" @bind-Value="_quantity" Label="Shares" Variant="Variant.Outlined" HideSpinButtons="true"
+                    <MudNumericField T="decimal?" @bind-Value="_quantity" Label="@QuantityLabel" Variant="Variant.Outlined" HideSpinButtons="true"
                                      Error="@HasError("Quantity")" ErrorText="@ErrorFor("Quantity")"
                                      UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-quantity" })" />
                 }
             }
 
-            <MudNumericField T="decimal?" @bind-Value="_price" Label="Price" Variant="Variant.Outlined" HideSpinButtons="true"
+            <MudNumericField T="decimal?" @bind-Value="_price" Label="@(IsOption ? "Premium" : "Price")" Variant="Variant.Outlined" HideSpinButtons="true"
                              Error="@HasError("Price")" ErrorText="@ErrorFor("Price")"
                              UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-price" })" />
 
@@ -86,6 +103,7 @@
     private decimal? _percent;
     private decimal? _price;
     private decimal? _fees = 0m;
+    private FillReason _reason = FillReason.Trade;
     private DateTime? _date;
     private TimeSpan? _time;
     private bool _saving;
@@ -113,6 +131,10 @@
     [Parameter]
     public bool HasOpenPosition { get; set; }
 
+    /// <summary>Whether the trade is an option: quantities are contracts, prices are premiums and an exit has a reason.</summary>
+    [Parameter]
+    public bool IsOption { get; set; }
+
     /// <summary>The side to start on when adding.</summary>
     [Parameter]
     public FillSide? InitialSide { get; set; }
@@ -120,6 +142,10 @@
     private FillSide EntrySide => Direction == TradeDirection.Long ? FillSide.Buy : FillSide.Sell;
 
     private bool IsEditingHidden => Fill is not null && AmountsHidden;
+
+    private string QuantityLabel => IsOption ? "Contracts" : "Shares";
+
+    private bool ShowsReason => IsOption && _side != EntrySide;
 
     private bool CanUsePercent => Fill is null && _side != EntrySide && HasOpenPosition;
 
@@ -132,6 +158,7 @@
             _quantity = fill.Quantity;
             _price = fill.Price;
             _fees = fill.Fees;
+            _reason = fill.Reason;
             var local = Time.ToLocal(fill.ExecutedAtUtc);
             _date = local.Date;
             _time = new TimeSpan(local.Hour, local.Minute, local.Second);
@@ -146,13 +173,7 @@
         }
     }
 
-    private string SideLabel(FillSide side) => (Direction, side) switch
-    {
-        (TradeDirection.Long, FillSide.Buy) => "Buy (entry)",
-        (TradeDirection.Long, FillSide.Sell) => "Sell (exit)",
-        (TradeDirection.Short, FillSide.Sell) => "Sell short (entry)",
-        _ => "Buy to cover (exit)",
-    };
+    private string SideLabel(FillSide side) => TradeFormat.Side(IsOption, Direction, side);
 
     private bool HasError(string field) => _errors.ContainsKey(field);
 
@@ -161,6 +182,11 @@
     private void OnSideChanged(FillSide side)
     {
         _side = side;
+        if (!ShowsReason)
+        {
+            _reason = FillReason.Trade;
+        }
+
         if (!CanUsePercent)
         {
             _byPercent = false;
@@ -181,6 +207,7 @@
     {
         _saving = true;
         _errors = new Dictionary<string, string[]>();
+        var reason = ShowsReason ? _reason : FillReason.Trade;
         var executedAt = Time.LocalToUtc((_date ?? DateTime.Today).Date + (_time ?? TimeSpan.Zero));
         try
         {
@@ -188,14 +215,14 @@
             {
                 // While amounts are hidden the stored quantity and fees are kept: null means "leave unchanged".
                 await Dispatcher.Send(new UpdateFillCommand(
-                    TradeId, fill.Id, _side, AmountsHidden ? null : _quantity ?? 0m, _price ?? 0m, AmountsHidden ? null : _fees ?? 0m, executedAt, Version));
+                    TradeId, fill.Id, _side, AmountsHidden ? null : _quantity ?? 0m, _price ?? 0m, AmountsHidden ? null : _fees ?? 0m, executedAt, Version, reason));
                 MudDialog?.Close(DialogResult.Ok("Fill saved."));
             }
             else
             {
                 var byPercent = _byPercent && CanUsePercent;
                 await Dispatcher.Send(new AddFillCommand(
-                    TradeId, _side, byPercent ? null : _quantity ?? 0m, byPercent ? _percent ?? 0m : null, _price ?? 0m, _fees ?? 0m, executedAt, Version));
+                    TradeId, _side, byPercent ? null : _quantity ?? 0m, byPercent ? _percent ?? 0m : null, _price ?? 0m, _fees ?? 0m, executedAt, Version, reason));
                 MudDialog?.Close(DialogResult.Ok("Fill added."));
             }
         }

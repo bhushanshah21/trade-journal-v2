@@ -10,6 +10,14 @@ namespace TradeJournal.Web.Tests;
 /// <summary>Options plan tasks 10 to 12: the new trade form, the trades list and the trade page for options (criteria 5, 6, 7, 9, 12, 14, 15, 16 in the UI).</summary>
 public sealed class OptionPagesTests : WebTestContext
 {
+    private static readonly DateTimeOffset T0 = new(2026, 12, 7, 15, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Tuesday 2026-12-15, after the puts' expiration on Friday 2026-12-11.</summary>
+    private static readonly DateTimeOffset Now = new(2026, 12, 15, 15, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Monday 2026-12-14 10:00 in New York.</summary>
+    private static readonly DateTimeOffset FirstBuy = new(2026, 12, 14, 15, 0, 0, TimeSpan.Zero);
+
     public OptionPagesTests()
         : base(Roles.User)
     {
@@ -133,13 +141,150 @@ public sealed class OptionPagesTests : WebTestContext
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-symbol]").Select(e => e.TextContent.Trim()).Should().Equal("MSFT"));
     }
 
-    private static readonly DateTimeOffset T0 = new(2026, 12, 7, 15, 0, 0, TimeSpan.Zero);
+    [Fact]
+    public void Criteria_14_and_15_the_trade_page_shows_the_contract_days_to_expiration_notional_percent_and_option_sides()
+    {
+        Clock.UtcNow = Now;
+        var portfolio = Portfolios.Seed(UserId, balance: 25_000m);
+        var trade = SeedLongCall(portfolio.Id);
 
-    /// <summary>Tuesday 2026-12-15, after the puts' expiration on Friday 2026-12-11.</summary>
-    private static readonly DateTimeOffset Now = new(2026, 12, 15, 15, 0, 0, TimeSpan.Zero);
+        var cut = RenderDetail(trade.Id).Page;
 
-    /// <summary>Monday 2026-12-14 10:00 in New York.</summary>
-    private static readonly DateTimeOffset FirstBuy = new(2026, 12, 14, 15, 0, 0, TimeSpan.Zero);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=trade-title]").TextContent.Should().Be("AAPL 15 Jan 2027 200 C"));
+        cut.Find("[data-testid=trade-option-type-chip]").TextContent.Should().Contain("Call");
+        cut.Find("[data-testid=trade-dte-chip]").TextContent.Should().Contain("32 DTE");
+        cut.FindAll("[data-testid=trade-past-expiration]").Should().BeEmpty();
+        cut.Find("[data-testid=metric-dte]").TextContent.Should().Be("32");
+        cut.Find("[data-testid=metric-notional-percent]").TextContent.Should().Be("160.00%");
+        cut.Find("[data-testid=metric-open-quantity]").TextContent.Should().Be("2");
+        cut.Find("[data-testid=metric-risk]").TextContent.Should().Be("400.00");
+        cut.Find("[data-testid=metric-risk-percent]").TextContent.Should().Be("1.60%");
+        cut.Find("[data-testid=fill-row-side]").TextContent.Should().Be("Buy to open");
+        cut.Find("[data-testid=fill-row-reason]").TextContent.Should().Be("Trade");
+        cut.Find("[data-testid=close-as-expired]").HasAttribute("disabled").Should().BeTrue("the option hasn't expired yet");
+        cut.Find("[data-testid=contract-locked]").TextContent.Should().Be("The contract can't change once the trade has fills.");
+        cut.FindAll("[data-testid=save-contract]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Criterion_5_close_as_expired_is_enabled_after_expiration_and_closes_the_trade_at_zero()
+    {
+        Clock.UtcNow = Now;
+        var portfolio = Portfolios.Seed(UserId, balance: 25_000m);
+        var trade = SeedShortPut(portfolio.Id, "SPY");
+        var (provider, page) = RenderDetail(trade.Id);
+        page.WaitForElement("[data-testid=close-as-expired]");
+        page.Find("[data-testid=trade-past-expiration]").TextContent.Should().Contain("Past expiration");
+        page.Find("[data-testid=close-as-expired]").HasAttribute("disabled").Should().BeFalse();
+
+        _ = page.Find("[data-testid=close-as-expired]").ClickAsync(new());
+        provider.WaitForAssertion(() => provider.FindAll("button").Should().Contain(b => b.TextContent.Contains("Close as expired")));
+        await provider.FindAll("button").First(b => b.TextContent.Contains("Close as expired")).ClickAsync(new());
+
+        page.WaitForAssertion(() => Trades.Items.Single().Status.Should().Be(TradeStatus.Closed));
+        Trades.Items.Single().Fills[^1].Should().BeEquivalentTo(new { Side = FillSide.Buy, Price = 0m, Quantity = 1m, Reason = FillReason.Expired });
+        page.WaitForAssertion(() => page.FindAll("[data-testid=fill-row-reason]").Select(e => e.TextContent).Should().Equal("Trade", "Expired"));
+        page.FindAll("[data-testid=fill-row-side]").Select(e => e.TextContent).Should().Equal("Sell to open", "Buy to close");
+        page.FindAll("[data-testid=edit-fill]").Should().ContainSingle("an expiry fill can't be edited, only deleted");
+        page.Find("[data-testid=metric-net-pnl]").TextContent.Should().Be("400.00");
+        page.FindAll("[data-testid=close-as-expired]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Criterion_7_the_exit_dialog_offers_exercised_for_a_long_option_and_saves_the_reason()
+    {
+        Clock.UtcNow = Now;
+        var portfolio = Portfolios.Seed(UserId, balance: 25_000m);
+        var trade = SeedLongCall(portfolio.Id);
+        var (provider, page) = RenderDetail(trade.Id);
+        page.WaitForElement("[data-testid=add-exit]");
+
+        _ = page.Find("[data-testid=add-exit]").ClickAsync(new());
+        provider.WaitForElement("[data-testid=fill-reason]");
+        provider.Find("[data-testid=fill-reason-trade]").Should().NotBeNull();
+        provider.FindAll("[data-testid=fill-reason-assigned]").Should().BeEmpty();
+        provider.Markup.Should().Contain("Sell to close").And.Contain("Contracts").And.Contain("Premium");
+        provider.Find("[data-testid=fill-reason-exercised]").Click();
+        await provider.Find("[data-testid=fill-close-position]").ClickAsync(new());
+        provider.Find("[data-testid=fill-price]").Change("12");
+        await provider.Find("[data-testid=save-fill]").ClickAsync(new());
+
+        provider.WaitForAssertion(() => Trades.Items.Single().Status.Should().Be(TradeStatus.Closed));
+        Trades.Items.Single().Fills[^1].Should().BeEquivalentTo(new { Side = FillSide.Sell, Quantity = 2m, Price = 12m, Reason = FillReason.Exercised });
+    }
+
+    [Fact]
+    public void Criterion_7_the_exit_dialog_offers_assigned_for_a_short_option_and_no_reason_for_an_entry()
+    {
+        Clock.UtcNow = Now;
+        var portfolio = Portfolios.Seed(UserId, balance: 25_000m);
+        var trade = SeedShortPut(portfolio.Id, "SPY", new DateOnly(2027, 1, 15));
+        var (provider, page) = RenderDetail(trade.Id);
+        page.WaitForElement("[data-testid=add-exit]");
+
+        _ = page.Find("[data-testid=add-exit]").ClickAsync(new());
+        provider.WaitForElement("[data-testid=fill-reason]");
+        provider.Find("[data-testid=fill-reason-assigned]").Should().NotBeNull();
+        provider.FindAll("[data-testid=fill-reason-exercised]").Should().BeEmpty();
+        provider.FindAll("[data-testid=fill-reason-expired]").Should().BeEmpty("Expired comes only from Close as expired");
+        provider.Find("[data-testid=cancel-fill]").Click();
+
+        _ = page.Find("[data-testid=add-fill]").ClickAsync(new());
+        provider.WaitForElement("[data-testid=save-fill]");
+        provider.FindAll("[data-testid=fill-reason]").Should().BeEmpty("an entry has no reason");
+        provider.Markup.Should().Contain("Sell to open");
+    }
+
+    [Fact]
+    public async Task Criterion_8_a_planned_options_contract_can_be_changed_on_its_page()
+    {
+        Clock.UtcNow = Now;
+        var portfolio = Portfolios.Seed(UserId, balance: 25_000m);
+        var contract = new OptionContract(OptionType.Call, Strike.Create(200m), OptionExpiration.Create(new DateOnly(2027, 1, 15), Now), ContractMultiplier.Create(100));
+        var trade = Trades.Seed(new Trade(UserId, portfolio.Id, Symbol.Create("AAPL"), TradeDirection.Long, null, Price.Create(5m), null, null, null, Now,
+            InstrumentType.Option, contract));
+        var page = RenderDetail(trade.Id).Page;
+        page.WaitForElement("[data-testid=save-contract]");
+        page.FindAll("[data-testid=contract-locked]").Should().BeEmpty();
+        page.FindAll("[data-testid=close-as-expired]").Should().BeEmpty("a planned option has nothing to close");
+
+        page.Find("[data-testid=contract-strike]").Change("210");
+        page.Find("[data-testid=contract-expiration]").Change("2027-02-19");
+        await page.Find("[data-testid=save-contract]").ClickAsync(new());
+
+        page.WaitForAssertion(() => page.Find("[data-testid=trade-title]").TextContent.Should().Be("AAPL 19 Feb 2027 210 C"));
+        Trades.Items.Single().Should().BeEquivalentTo(new { StrikePrice = (decimal?)210m, ExpirationDate = (DateOnly?)new DateOnly(2027, 2, 19) });
+    }
+
+    [Fact]
+    public void Criterion_12_with_hiding_on_an_option_trade_page_says_hidden_and_the_contracts_and_fees_are_not_in_the_markup()
+    {
+        Clock.UtcNow = Now;
+        var portfolio = Portfolios.Seed(UserId, balance: 25_000m);
+        var trade = SeedLongCall(portfolio.Id, contracts: 4817m, fees: 3.21m);
+        Preferences.Hide[UserId] = true;
+
+        var cut = RenderDetail(trade.Id).Page;
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=metric-open-quantity]").TextContent.Should().Be("Hidden"));
+        cut.Find("[data-testid=metric-risk]").TextContent.Should().Be("Hidden");
+        cut.Find("[data-testid=metric-fees]").TextContent.Should().Be("Hidden");
+        cut.FindAll("[data-testid=fill-row-quantity]").Should().OnlyContain(e => e.TextContent == "Hidden");
+        cut.FindAll("[data-testid=fill-row-fees]").Should().OnlyContain(e => e.TextContent == "Hidden");
+        cut.Find("[data-testid=metric-notional-percent]").TextContent.Should().EndWith("%");
+        cut.Find("[data-testid=metric-size-percent]").TextContent.Should().EndWith("%");
+        cut.Find("[data-testid=metric-dte]").TextContent.Should().Be("32");
+        cut.Find("[data-testid=trade-title]").TextContent.Should().Be("AAPL 15 Jan 2027 200 C");
+        cut.Markup.Should().NotContain("4817").And.NotContain("4,817").And.NotContain("3.21");
+    }
+
+    private (IRenderedComponent<MudDialogProvider> Provider, IRenderedComponent<TradeDetail> Page) RenderDetail(Guid id)
+    {
+        Render<MudPopoverProvider>();
+        var provider = Render<MudDialogProvider>();
+        var page = Render<TradeDetail>(p => p.Add(x => x.Id, id));
+        return (provider, page);
+    }
 
     /// <summary>A long AAPL 200 call expiring 2027-01-15, planned at 5.00 with a 3.00 stop, 2 contracts bought on 2026-12-14.</summary>
     private Trade SeedLongCall(Guid portfolioId, decimal contracts = 2m, decimal fees = 0m)
@@ -152,10 +297,10 @@ public sealed class OptionPagesTests : WebTestContext
         return Trades.Seed(trade);
     }
 
-    /// <summary>A short 500 put that expired on 2026-12-11, 1 contract sold at 4.00 on 2026-12-07 with an 8.00 stop.</summary>
-    private Trade SeedShortPut(Guid portfolioId, string symbol)
+    /// <summary>A short 500 put, by default expired on 2026-12-11, 1 contract sold at 4.00 on 2026-12-07 with an 8.00 stop.</summary>
+    private Trade SeedShortPut(Guid portfolioId, string symbol, DateOnly? expiration = null)
     {
-        var contract = new OptionContract(OptionType.Put, Strike.Create(500m), OptionExpiration.Create(new DateOnly(2026, 12, 11), Now), ContractMultiplier.Create(100));
+        var contract = new OptionContract(OptionType.Put, Strike.Create(500m), OptionExpiration.Create(expiration ?? new DateOnly(2026, 12, 11), Now), ContractMultiplier.Create(100));
         var trade = new Trade(UserId, portfolioId, Symbol.Create(symbol), TradeDirection.Short, null, null, null, null, null, T0, InstrumentType.Option, contract);
         trade.AddFill(FillSide.Sell, Quantity.Create(1m), Price.Create(4m), 0m, T0, Now);
         trade.SetInitialStop(Price.Create(8m), T0);
