@@ -8,7 +8,7 @@ All 20 acceptance criteria are covered by passing Domain, Application, Infrastru
 
 QA added two bUnit tests for criterion 12 and fixed one source of flaky tests. The developer's test checked contracts and fees on the trade page only. The new tests check the list as well, and the P&L, fees and risk after the ×100 multiplier on both pages. While the Web tests were run repeatedly, two runs failed. In the one whose output was kept, a random MudBlazor element id contained `4817`, the hidden contract count the test looks for. The developer's page test and the E2E hide-$ flow had the same weakness. All three now remove GUIDs from the markup before they check it. After the fix, 40 runs in a row passed.
 
-One low-severity defect is open (D1, below). It's an edge case that the plan doesn't cover: a fill dated after 4:00 PM New York on the expiration date stops Close as expired from working, and the error message doesn't explain why. No acceptance criterion depends on it, so it doesn't block the merge, but it should be fixed in a follow-up.
+One low-severity defect was open at merge (D1, below); it has since been fixed by factory job 001-options-expiry-late-fill. It's an edge case that the plan doesn't cover: a fill dated after 4:00 PM New York on the expiration date stops Close as expired from working, and the error message doesn't explain why. No acceptance criterion depends on it, so it doesn't block the merge, but it should be fixed in a follow-up.
 
 ## Build and tests
 
@@ -82,11 +82,12 @@ Smoke run: the app started against an empty Postgres 17 database (throwaway cont
 
 ## Defects
 
-1. **D1 (Low, open, not blocking): Close as expired fails after a fill dated after 4:00 PM New York on the expiration date, and the message doesn't explain why.**
+1. **D1 (Low, fixed in factory job 001-options-expiry-late-fill): Close as expired fails after a fill dated after 4:00 PM New York on the expiration date, and the message doesn't explain why.**
    - Steps: create a long AAPL 200 call expiring 2027-01-15. Add a buy of 1 contract at 5.00 dated 2027-01-15 5:00 PM New York. The plan allows this, because fills are allowed until the end of the expiration date. After the expiration date, press Close as expired.
    - Expected: the trade closes as expired, or the user is told in plain words that a fill comes after the 4:00 PM expiry time and what to change.
    - Actual: refused with "A long trade starts with a buy, so a sell can't come before the first buy." The 4:00 PM expiry fill is ordered before the 5:00 PM buy. If the position was opened earlier and the late fill is a scale-in, the expiry fill sells more contracts than are held at 4:00 PM, so the message is the oversell one, "You can't sell more than you hold." A Trade exit can't be entered at 0 either, so the user has to move the late fill to 4:00 PM or earlier.
    - Cause: the plan allows fills until midnight New York on the expiration date but dates the expiry fill at 4:00 PM. Some products, such as ETF options until 4:15 PM, really do trade after 4:00. Suggested fix: date the expiry fill at the later of 4:00 PM and the last fill's time, or refuse up front with a message that names the late fill.
+   - Fixed: Close as expired now dates the expiry fill at the later of 4:00 PM New York and the latest fill's time, so the trade closes; it's still refused before the expiration date. Tests cover a late first buy, a late scale-in and a late partial exit (see `factory/jobs/001-options-expiry-late-fill/`).
 2. **D2 (Low, test-only, fixed by QA): Hidden-number markup checks for options could fail at random.** `OptionPagesTests.Criterion_12_...` and the E2E flow `With_hide_dollar_amounts_an_option_trade_...` checked that the page didn't contain `4817`. Rendered markup holds random GUIDs (element ids, element references, the trade id in links), and a GUID can contain `4817` by chance. Two of about 25 Web test runs failed before the fix. The one whose output was kept failed in QA's new test, which checks more numbers on the same pages, but the developer's checks have the same weakness. The failing id was `chip-container-395f191c-4817-…`. Fixed by removing GUIDs before the check (`tests/TradeJournal.Web.Tests/Support/HiddenMarkup.cs`, plus the same regex in the E2E flow). Afterwards, 40 Web test runs in a row passed.
 
 ## Notes for follow-up (not defects in this feature)
