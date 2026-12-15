@@ -1,1 +1,24 @@
-{ "jobs": [] }
+{
+  "jobs": [
+    {
+      "id": "001-options-expiry-late-fill",
+      "title": "Close as expired after a late fill",
+      "branch": "factory/001-options-expiry-late-fill",
+      "stage": "merged",
+      "round": 1,
+      "reviews": {
+        "security": "PASS",
+        "ux": "PASS",
+        "ui": "PASS",
+        "code": "PASS"
+      },
+      "history": [],
+      "reworks": 0,
+      "rework_notes": 0,
+      "builder": "abde030bc30712e5b",
+      "note": "approved by approver",
+      "created": "2026-12-15T05:28:01Z",
+      "updated": "2026-12-15T05:49:48Z"
+    }
+  ]
+}

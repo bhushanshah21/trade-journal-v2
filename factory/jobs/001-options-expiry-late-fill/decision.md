@@ -1,0 +1,6 @@
+APPROVE
+- The spec matches feature D1. The expiry fill is dated at the later of 4:00 PM New York and the latest fill time, and it's still refused before the expiration date. Criteria 1 to 10 each have a named test, including the late first buy (criterion 2) and late scale-in (criteria 3 and 7) that the feature asked for.
+- Round 1 reviews: security, ux, ui and code are all PASS. The only findings are optional: a style nit on `_fills.Max`, and a note that the success snackbar wasn't in the diff because it didn't change. Neither is a defect that was dismissed.
+- Build and tests ran with Docker: `-warnaserror` gave 0 warnings, and 628 passed with 0 failed. That includes Infrastructure 130 (Testcontainers) and E2E 24, so nothing was skipped. The audit rows for the new path are checked against real Postgres (criterion 8).
+- None of the escalation areas is touched. There are no changes to the interceptor, AuditLog, Identity, roles or seeding, or hide-$ redaction, and no migration, config, secrets or CI change. The new UI text has no amounts or counts, and the diff is small: 8 files, +259/-5, mostly tests.
+- `git merge-tree --write-tree main factory/001-options-expiry-late-fill` exited 0, so the branch merges cleanly.
