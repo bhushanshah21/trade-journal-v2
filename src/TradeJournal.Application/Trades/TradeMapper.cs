@@ -30,6 +30,7 @@ public sealed class TradeMapper(
         {
             var portfolio = owned.GetValueOrDefault(t.PortfolioId);
             var metrics = TradeCalculator.Calculate(t, portfolio?.StartingBalance, now);
+            var option = OptionFields.From(t, metrics, now);
             return new TradeSummaryDto(
                 t.Id,
                 t.PortfolioId,
@@ -45,7 +46,15 @@ public sealed class TradeMapper(
                 Map(metrics, hide),
                 t.IsDeleted,
                 hide,
-                t.Version);
+                t.Version,
+                t.Instrument,
+                option.ContractLabel,
+                t.OptionType,
+                t.StrikePrice,
+                t.ExpirationDate,
+                t.Multiplier,
+                option.DaysToExpiration,
+                option.PastExpiration);
         }).ToList();
     }
 
@@ -56,7 +65,9 @@ public sealed class TradeMapper(
         var owned = await PortfoliosAsync(cancellationToken).ConfigureAwait(false);
         var setting = await TargetCountAsync(settings, cancellationToken).ConfigureAwait(false);
         var portfolio = owned.GetValueOrDefault(trade.PortfolioId);
-        var metrics = TradeCalculator.Calculate(trade, portfolio?.StartingBalance, clock.UtcNow);
+        var now = clock.UtcNow;
+        var metrics = TradeCalculator.Calculate(trade, portfolio?.StartingBalance, now);
+        var option = OptionFields.From(trade, metrics, now);
         var activeStopId = trade.ActiveStop?.Id;
         var entrySide = trade.EntrySide;
 
@@ -86,14 +97,23 @@ public sealed class TradeMapper(
                 hide ? null : f.Quantity,
                 f.Price,
                 hide ? null : f.Fees,
-                f.ExecutedAtUtc)).ToList(),
+                f.ExecutedAtUtc,
+                f.Reason)).ToList(),
             trade.Stops.Select(s => new StopDto(s.Id, s.Price, s.SetAtUtc, s.IsInitial, s.Id == activeStopId)).ToList(),
             metrics.Targets.Select(x => new TargetDto(x.Number, x.Price, x.Percent, x.PlannedR)).ToList(),
             trade.AllowedTargetRows(setting),
             Map(metrics, hide),
             trade.IsDeleted,
             hide,
-            trade.Version);
+            trade.Version,
+            option.ContractLabel,
+            trade.OptionType,
+            trade.StrikePrice,
+            trade.ExpirationDate,
+            trade.Multiplier,
+            option.DaysToExpiration,
+            option.PastExpiration,
+            option.CanCloseAsExpired);
     }
 
     /// <summary>The signed-in user's hide-$ setting. Fails closed: with no known user, amounts are hidden.</summary>
@@ -133,7 +153,21 @@ public sealed class TradeMapper(
         PositionSizePercent: m.PositionSizePercent,
         HoldingTime: m.HoldingTime,
         HasFills: m.HasFills,
-        HasStop: m.HasStop);
+        HasStop: m.HasStop,
+        NotionalPercent: m.NotionalPercent);
+
+    /// <summary>The option-only fields of a trade's DTOs; all empty for a stock.</summary>
+    private readonly record struct OptionFields(string? ContractLabel, int? DaysToExpiration, bool PastExpiration, bool CanCloseAsExpired)
+    {
+        public static OptionFields From(Trade trade, TradeMetrics metrics, DateTimeOffset nowUtc) =>
+            trade.IsOption
+                ? new OptionFields(
+                    trade.DisplayName,
+                    metrics.DaysToExpiration,
+                    trade.IsPastExpiration(nowUtc),
+                    trade.Status == TradeStatus.Open && trade.ExpirationDate is { } expiration && TradeStyleRule.MarketDate(nowUtc) >= expiration)
+                : default;
+    }
 
     private async Task<Dictionary<Guid, Portfolio>> PortfoliosAsync(CancellationToken cancellationToken)
     {

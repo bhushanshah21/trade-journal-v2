@@ -69,13 +69,16 @@ public sealed class GetTradeFormOptionsHandler(ICurrentUser currentUser, IPortfo
         var active = await portfolios.ListForOwnerAsync(owner, includeDeleted: false, cancellationToken).ConfigureAwait(false);
         var count = await TradeMapper.TargetCountAsync(settings, cancellationToken).ConfigureAwait(false);
         var hidden = await mapper.AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
-        return new TradeFormOptions(active.Select(p => new TradePortfolioOption(p.Id, p.Name, p.CurrencyCode)).ToList(), count, hidden);
+        return new TradeFormOptions(
+            active.Select(p => new TradePortfolioOption(p.Id, p.Name, p.CurrencyCode)).ToList(), count, hidden, ContractMultiplier.Default);
     }
 }
 
 /// <summary>
-/// The new trade form's live preview: planned R per target, and risk % and size % when a first fill is given. Values that
-/// aren't valid yet are left out rather than refused. Only %, R and size % come back, so hidden amounts never reach the page.
+/// The new trade form's live preview: planned R per target, and risk % and size % when a first fill is given, plus notional
+/// % for an option with a strike. Values that aren't valid yet are left out rather than refused. Only %, R, size % and
+/// notional % come back, so hidden amounts never reach the page. For an option, prices are premiums and the first fill's
+/// quantity is contracts, scaled by <see cref="Multiplier"/> (default 100).
 /// </summary>
 public sealed record PreviewTradeQuery(
     Guid? PortfolioId,
@@ -83,7 +86,10 @@ public sealed record PreviewTradeQuery(
     decimal? InitialStop,
     IReadOnlyList<TargetRow> Targets,
     decimal? FirstFillQuantity,
-    decimal? FirstFillPrice) : IRequest<TradePreviewDto>;
+    decimal? FirstFillPrice,
+    InstrumentType Instrument = InstrumentType.Stock,
+    decimal? Strike = null,
+    int? Multiplier = null) : IRequest<TradePreviewDto>;
 
 public sealed class PreviewTradeHandler(ICurrentUser currentUser, IPortfolioRepository portfolios)
     : IRequestHandler<PreviewTradeQuery, TradePreviewDto>
@@ -102,7 +108,12 @@ public sealed class PreviewTradeHandler(ICurrentUser currentUser, IPortfolioRepo
         var targets = (request.Targets ?? [])
             .Where(t => Positive(t.Price) is not null && t.Percent is > 0m and <= 100m)
             .Select(t => (t.Number, t.Price!.Value, t.Percent!.Value));
-        var quantity = request.FirstFillQuantity is { } q && Quantity.Check(q) is null ? q : (decimal?)null;
+        var option = request.Instrument == InstrumentType.Option;
+        var quantity = request.FirstFillQuantity is { } q && Quantity.Check(q) is null && (!option || ContractQuantity.Check(q) is null) ? q : (decimal?)null;
+        var multiplier = option
+            ? request.Multiplier is { } m && ContractMultiplier.Check(m) is null ? m : ContractMultiplier.Default
+            : ContractMultiplier.Stock;
+        var strike = option && request.Strike is { } k && Strike.Check(k) is null ? k : (decimal?)null;
 
         var preview = TradeCalculator.Preview(
             Positive(request.PlannedEntryPrice),
@@ -110,10 +121,13 @@ public sealed class PreviewTradeHandler(ICurrentUser currentUser, IPortfolioRepo
             targets,
             quantity,
             Positive(request.FirstFillPrice),
-            balance);
+            balance,
+            multiplier,
+            strike);
         return new TradePreviewDto(
             preview.RiskPercent,
             preview.PositionSizePercent,
-            preview.Targets.Select(t => new TargetDto(t.Number, t.Price, t.Percent, t.PlannedR)).ToList());
+            preview.Targets.Select(t => new TargetDto(t.Number, t.Price, t.Percent, t.PlannedR)).ToList(),
+            preview.NotionalPercent);
     }
 }
