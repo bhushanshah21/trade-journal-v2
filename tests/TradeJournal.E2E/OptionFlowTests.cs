@@ -160,7 +160,8 @@ public sealed class OptionFlowTests(AppFixture app)
         await Assertions.Expect(page.GetByTestId("fill-row-fees")).ToHaveTextAsync("Hidden");
         await Assertions.Expect(page.GetByTestId("metric-notional-percent")).ToContainTextAsync("%");
         await Assertions.Expect(page.GetByTestId("metric-dte")).ToHaveTextAsync("45");
-        var html = await page.ContentAsync();
+        // GUIDs (the trade id in links, element ids) are taken out first: a random one can hold the digits 4817.
+        var html = Regex.Replace(await page.ContentAsync(), "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<guid>");
         html.Should().NotContain("4,817").And.NotContain("4817").And.NotContain("3.21");
     }
 }

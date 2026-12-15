@@ -275,7 +275,7 @@ public sealed class OptionPagesTests : WebTestContext
         cut.Find("[data-testid=metric-size-percent]").TextContent.Should().EndWith("%");
         cut.Find("[data-testid=metric-dte]").TextContent.Should().Be("32");
         cut.Find("[data-testid=trade-title]").TextContent.Should().Be("AAPL 15 Jan 2027 200 C");
-        cut.Markup.Should().NotContain("4817").And.NotContain("4,817").And.NotContain("3.21");
+        HiddenMarkup.WithoutGuids(cut.Markup).Should().NotContain("4817").And.NotContain("4,817").And.NotContain("3.21");
     }
 
     private (IRenderedComponent<MudDialogProvider> Provider, IRenderedComponent<TradeDetail> Page) RenderDetail(Guid id)
