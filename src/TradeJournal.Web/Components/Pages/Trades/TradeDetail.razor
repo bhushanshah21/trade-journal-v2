@@ -90,7 +90,7 @@ else
                 }
                 @if (t.IsOption && t.Status == TradeStatus.Open)
                 {
-                    <MudTooltip Text="@(t.CanCloseAsExpired ? "Buys or sells the open contracts at 0.00 at 4:00 PM New York on the expiration date." : TradeMessages.NotExpiredYet)">
+                    <MudTooltip Text="@(t.CanCloseAsExpired ? "Buys or sells the open contracts at 0.00 at 4:00 PM New York on the expiration date, or at the last fill's time if later." : TradeMessages.NotExpiredYet)">
                         <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.EventBusy" OnClick="CloseAsExpiredAsync"
                                    Disabled="@(_busy || !t.CanCloseAsExpired)" data-testid="close-as-expired">Close as expired</MudButton>
                     </MudTooltip>
@@ -445,7 +445,7 @@ else
 
         var confirmed = await DialogService.ShowMessageBoxAsync(
             "Close as expired",
-            $"Close {_trade.DisplayName} as expired? The open contracts close at 0.00 at 4:00 PM New York on the expiration date. Delete the expiry fill to reopen the trade.",
+            $"Close {_trade.DisplayName} as expired? The open contracts close at 0.00 at 4:00 PM New York on the expiration date, or at the last fill's time if later. Delete the expiry fill to reopen the trade.",
             yesText: "Close as expired",
             cancelText: "Cancel");
         if (confirmed == true && _trade is not null)
