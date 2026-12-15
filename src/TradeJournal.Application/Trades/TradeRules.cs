@@ -64,6 +64,25 @@ internal static class TradeRules
             }
         });
 
+    /// <summary>An option's quantity: a whole number of contracts, 1 to 1,000,000.</summary>
+    public static void Contracts<T>(IRuleBuilderInitial<T, decimal> rule) =>
+        rule.Custom((value, context) =>
+        {
+            if (ContractQuantity.Check(value) is { } error)
+            {
+                context.AddFailure(error);
+            }
+        });
+
+    public static void Contracts<T>(IRuleBuilderInitial<T, decimal?> rule) =>
+        rule.Custom((value, context) =>
+        {
+            if (value is { } v && ContractQuantity.Check(v) is { } error)
+            {
+                context.AddFailure(error);
+            }
+        });
+
     public static void Fees<T>(IRuleBuilderInitial<T, decimal> rule) =>
         rule.Custom((value, context) =>
         {

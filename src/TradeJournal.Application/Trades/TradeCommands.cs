@@ -11,6 +11,8 @@ namespace TradeJournal.Application.Trades;
 /// <summary>
 /// Creates a trade in one of the signed-in user's portfolios. Without <see cref="FirstFill"/> it is Planned; with it, Open.
 /// A null <see cref="Style"/> leaves the style automatic (Day unless the trade closes on a later New York date).
+/// An option needs its <see cref="Contract"/>, and its prices are premiums and its quantity whole contracts; a stock
+/// takes no contract. The instrument can't change afterwards.
 /// </summary>
 public sealed record CreateTradeCommand(
     Guid PortfolioId,
@@ -23,11 +25,13 @@ public sealed record CreateTradeCommand(
     string? Setup,
     string? Notes,
     int? Rating,
-    FirstFillInput? FirstFill) : IRequest<Guid>;
+    FirstFillInput? FirstFill,
+    InstrumentType Instrument = InstrumentType.Stock,
+    OptionContractInput? Contract = null) : IRequest<Guid>;
 
 public sealed class CreateTradeValidator : AbstractValidator<CreateTradeCommand>
 {
-    public CreateTradeValidator()
+    public CreateTradeValidator(IDateTimeProvider clock)
     {
         RuleFor(c => c.PortfolioId).NotEmpty().WithMessage(TradeMessages.ChoosePortfolio);
         TradeRules.Symbol(RuleFor(c => c.Symbol));
@@ -45,6 +49,22 @@ public sealed class CreateTradeValidator : AbstractValidator<CreateTradeCommand>
             TradeRules.Quantity(RuleFor(c => c.FirstFill!.Quantity));
             TradeRules.Price(RuleFor(c => c.FirstFill!.Price), "Price");
             TradeRules.Fees(RuleFor(c => c.FirstFill!.Fees));
+        });
+        RuleFor(c => c.Instrument).IsInEnum();
+        When(c => c.Instrument == InstrumentType.Option, () =>
+        {
+            RuleFor(c => c.Contract)
+                .NotNull().WithMessage("Enter the option's contract: call or put, strike, expiration and multiplier.")
+                .SetValidator(new OptionContractInputValidator(clock)!);
+            When(c => c.FirstFill is not null, () => TradeRules.Contracts(RuleFor(c => c.FirstFill!.Quantity)));
+        });
+        RuleFor(c => c.Contract).Custom((contract, context) =>
+        {
+            if (context.InstanceToValidate.Instrument == InstrumentType.Stock && contract is not null)
+            {
+                var field = contract.Strike is null ? nameof(CreateTradeCommand.Contract) : $"{nameof(CreateTradeCommand.Contract)}.{nameof(OptionContractInput.Strike)}";
+                context.AddFailure(field, "A stock trade has no option contract.");
+            }
         });
     }
 }
@@ -84,7 +104,9 @@ public sealed class CreateTradeHandler(
                 request.Setup,
                 request.Notes,
                 Rating.CreateOptional(request.Rating),
-                now),
+                now,
+                request.Instrument,
+                request.Instrument == InstrumentType.Option ? request.Contract?.ToContract(now) : null),
             hidden);
 
         if (request.FirstFill is { } fill)
