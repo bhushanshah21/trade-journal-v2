@@ -157,7 +157,9 @@ else
                                                  UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-fees" })" />
                             </MudItem>
                             <MudItem xs="12" sm="6">
-                                <MudDatePicker @bind-Date="_fillDate" Label="Date" Variant="Variant.Outlined" Error="@HasError("FirstFill.ExecutedAtUtc")" ErrorText="@ErrorFor("FirstFill.ExecutedAtUtc")" />
+                                <MudDatePicker @bind-Date="_fillDate" Label="Date" Variant="Variant.Outlined" Editable="true" DateFormat="yyyy-MM-dd"
+                                               Error="@HasError("FirstFill.ExecutedAtUtc")" ErrorText="@ErrorFor("FirstFill.ExecutedAtUtc")"
+                                               UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-date" })" />
                             </MudItem>
                             <MudItem xs="12" sm="6">
                                 <MudTimePicker @bind-Time="_fillTime" Label="Time" Variant="Variant.Outlined" />

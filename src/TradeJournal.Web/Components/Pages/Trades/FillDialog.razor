@@ -83,7 +83,8 @@
             }
 
             <MudStack Row="true">
-                <MudDatePicker @bind-Date="_date" Label="Date" Variant="Variant.Outlined" Error="@HasError("ExecutedAtUtc")" ErrorText="@ErrorFor("ExecutedAtUtc")" />
+                <MudDatePicker @bind-Date="_date" Label="Date" Variant="Variant.Outlined" Editable="true" DateFormat="yyyy-MM-dd" Error="@HasError("ExecutedAtUtc")" ErrorText="@ErrorFor("ExecutedAtUtc")"
+                               UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "fill-date" })" />
                 <MudTimePicker @bind-Time="_time" Label="Time" Variant="Variant.Outlined" />
             </MudStack>
             <MudText Typo="Typo.caption">The time is in your browser's time zone (@Time.Zone.Id).</MudText>
