@@ -14,7 +14,9 @@ internal static class JournalSeed
 
     public static async Task<T> SendAsync<T>(TestHost host, AppUser user, IRequest<T> request, string? correlationId = null)
     {
-        await using var scope = host.Scope(TestHost.Principal(user.Id, user.Email!, Roles.User), correlationId: correlationId);
+        // Users whose email starts with "admin" act as admins, as in the other lifecycle tests.
+        var roles = user.Email!.StartsWith("admin", StringComparison.Ordinal) ? new[] { Roles.Admin, Roles.User } : [Roles.User];
+        await using var scope = host.Scope(TestHost.Principal(user.Id, user.Email!, roles), correlationId: correlationId);
         return await scope.ServiceProvider.GetRequiredService<IDispatcher>().Send(request);
     }
 
