@@ -38,6 +38,14 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>
 
     public DbSet<Domain.Trades.TradeTarget> TradeTargets => Set<Domain.Trades.TradeTarget>();
 
+    public DbSet<Domain.Journal.TradeLabel> TradeLabels => Set<Domain.Journal.TradeLabel>();
+
+    public DbSet<Domain.Journal.TradeLabelLink> TradeLabelLinks => Set<Domain.Journal.TradeLabelLink>();
+
+    public DbSet<Domain.Journal.TradeScreenshot> TradeScreenshots => Set<Domain.Journal.TradeScreenshot>();
+
+    public DbSet<Domain.Journal.TradeScreenshotContent> TradeScreenshotContents => Set<Domain.Journal.TradeScreenshotContent>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

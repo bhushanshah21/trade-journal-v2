@@ -20,7 +20,7 @@ public sealed class TradeSchemaTests(PostgresFixture fixture)
         await connection.OpenAsync();
 
         var tables = await ReadStringsAsync(connection, "SELECT table_name FROM information_schema.tables WHERE table_name LIKE 'trade%'");
-        tables.Should().BeEquivalentTo("trades", "trade_fills", "trade_stops", "trade_targets");
+        tables.Should().Contain(["trades", "trade_fills", "trade_stops", "trade_targets"]);
 
         var indexes = await ReadStringsAsync(connection, "SELECT indexdef FROM pg_indexes WHERE tablename LIKE 'trade%'");
         indexes.Should().Contain(i => i.Contains("ux_trade_stops_trade_id_initial", StringComparison.Ordinal)

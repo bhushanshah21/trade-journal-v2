@@ -59,22 +59,29 @@ internal sealed class TradeConfiguration : IEntityTypeConfiguration<Trade>
         builder.Navigation(t => t.Fills).HasField("_fills").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(t => t.Stops).HasField("_stops").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(t => t.Targets).HasField("_targets").UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // Tags and mistakes, and screenshot metadata (never the bytes), load with the trade too.
+        builder.HasMany(t => t.LabelLinks).WithOne().HasForeignKey(l => l.TradeId).OnDelete(DeleteBehavior.ClientCascade);
+        builder.HasMany(t => t.Screenshots).WithOne().HasForeignKey(s => s.TradeId).OnDelete(DeleteBehavior.ClientCascade);
+        builder.Navigation(t => t.LabelLinks).HasField("_labelLinks").UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(t => t.Screenshots).HasField("_screenshots").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Ignore(t => t.InitialStop);
         builder.Ignore(t => t.ActiveStop);
         builder.Ignore(t => t.Contract);
         builder.Ignore(t => t.IsOption);
         builder.Ignore(t => t.DisplayName);
-
-        // Mapped with the journal tables in the AddJournal migration.
-        builder.Ignore(t => t.LabelLinks);
         builder.Ignore(t => t.LabelIds);
-        builder.Ignore(t => t.Screenshots);
 
         builder.HasIndex(t => new { t.OwnerUserId, t.Status });
         builder.HasIndex(t => new { t.OwnerUserId, t.PortfolioId });
         builder.HasIndex(t => new { t.OwnerUserId, t.Symbol });
         builder.HasIndex(t => new { t.OwnerUserId, t.Instrument });
         builder.HasIndex(t => new { t.OwnerUserId, t.ExpirationDate }).HasFilter("instrument = 'Option'");
+
+        // Journal filters by open or close date; the setup index on upper(setup) is an expression index, created in SQL
+        // by the AddJournal migration because EF can't model it.
+        builder.HasIndex(t => new { t.OwnerUserId, t.OpenedAtUtc });
+        builder.HasIndex(t => new { t.OwnerUserId, t.ClosedAtUtc });
 
         builder.HasQueryFilter(t => !t.IsDeleted);
     }
