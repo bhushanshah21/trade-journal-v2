@@ -1,0 +1,125 @@
+@page "/journal/labels"
+@attribute [Authorize]
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Journal
+@using TradeJournal.Domain.Journal
+@inject IDispatcher Dispatcher
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Tags and mistakes</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1">Tags and mistakes</MudText>
+    <MudButton Href="/journal" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.MenuBook" data-testid="back-to-journal">Back to journal</MudButton>
+</MudStack>
+<MudText Typo="Typo.body2" Class="mb-4">Add tags and mistakes on a trade's page. Renaming one changes it on every trade; deleting one removes it from every trade.</MudText>
+
+@if (_labels is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <MudGrid Spacing="4">
+        @foreach (var kind in new[] { LabelKind.Tag, LabelKind.Mistake })
+        {
+            var rows = _labels.Where(l => l.Kind == kind).ToList();
+            var key = kind == LabelKind.Tag ? "tags" : "mistakes";
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4" Elevation="1" data-testid="@($"labels-{key}")">
+                    <MudText Typo="Typo.h6" GutterBottom="true">@(kind == LabelKind.Tag ? "Tags" : "Mistakes")</MudText>
+                    @if (rows.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" data-testid="@($"labels-{key}-empty")">No @key yet.</MudText>
+                    }
+                    else
+                    {
+                        <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+                            <thead><tr><th>Name</th><th>Trades</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var label in rows)
+                                {
+                                    <tr data-testid="label-row">
+                                        <td><MudChip T="string" Size="Size.Small" Color="@JournalFormat.LabelColor(label.Kind)" data-testid="label-row-name">@label.Name</MudChip></td>
+                                        <td data-testid="label-row-count">@label.TradeCount</td>
+                                        <td style="text-align:right">
+                                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Disabled="_busy" OnClick="@(() => RenameAsync(label))"
+                                                           aria-label="@($"Rename {label.Name}")" data-testid="rename-label" />
+                                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" Disabled="_busy" OnClick="@(() => DeleteAsync(label))"
+                                                           aria-label="@($"Delete {label.Name}")" data-testid="delete-label" />
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    }
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private IReadOnlyList<TradeLabelDto>? _labels;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() => _labels = await Dispatcher.Send(new ListMyLabelsQuery());
+
+    private async Task RenameAsync(TradeLabelDto label)
+    {
+        var parameters = new DialogParameters<LabelRenameDialog>
+        {
+            { d => d.LabelId, label.Id },
+            { d => d.Kind, label.Kind },
+            { d => d.Name, label.Name },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<LabelRenameDialog>($"Rename {JournalMessages.KindName(label.Kind)}", parameters, options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: string message })
+        {
+            Snackbar.Add(message, message == JournalMessages.LabelNotFound ? Severity.Warning : Severity.Success);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(TradeLabelDto label)
+    {
+        var kind = JournalMessages.KindName(label.Kind);
+        var trades = label.TradeCount == 1 ? "1 trade" : $"{label.TradeCount} trades";
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            $"Delete {kind}",
+            $"Delete the {kind} {label.Name}? It is removed from {trades}. This can't be undone.",
+            yesText: "Delete",
+            cancelText: "Cancel");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await Dispatcher.Send(new DeleteLabelCommand(label.Id));
+            Snackbar.Add($"Deleted {label.Name}.", Severity.Success);
+        }
+        catch (NotFoundException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await LoadAsync();
+    }
+}

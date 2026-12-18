@@ -1,0 +1,192 @@
+@page "/journal"
+@attribute [Authorize]
+@inherits JournalFilterPage
+@using TradeJournal.Application.Auditing
+@using TradeJournal.Application.Journal
+@using TradeJournal.Application.Trades
+@using TradeJournal.Domain.Trades
+@using TradeJournal.Web.Components.Pages.Trades
+@inject IDispatcher Dispatcher
+@inject ISnackbar Snackbar
+
+<PageTitle>Journal</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1">Journal</MudText>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudButton Href="/journal/labels" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Label" data-testid="manage-labels">Tags and mistakes</MudButton>
+        <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade" />
+    </MudStack>
+</MudStack>
+
+<JournalFilterBar Filter="Filter" FilterChanged="SetFilterAsync" DefaultDateBasis="DefaultDateBasis" Current="/journal" />
+
+@if (_page is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_page.TotalCount == 0)
+{
+    <MudPaper Class="pa-8 d-flex flex-column align-center" Elevation="1" data-testid="journal-empty">
+        <MudIcon Icon="@Icons.Material.Filled.MenuBook" Size="Size.Large" Class="mb-2" />
+        <MudText Typo="Typo.h6" Class="mb-4">@(Filter.IsFiltered ? "No trades match the filters" : "No trades yet")</MudText>
+        @if (Filter.IsFiltered)
+        {
+            <MudButton Variant="Variant.Outlined" OnClick="@(() => SetFilterAsync(JournalFilterModel.Empty))" data-testid="journal-clear-filters">Clear filters</MudButton>
+        }
+        else
+        {
+            <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade-empty" />
+        }
+    </MudPaper>
+}
+else
+{
+    @foreach (var day in _page.Items.GroupBy(c => DateOnly.FromDateTime(Time.ToLocal(c.OpenedAtUtc ?? c.CreatedAtUtc).DateTime)))
+    {
+        <MudText Typo="Typo.h6" Class="mt-4 mb-2" data-testid="journal-day">@JournalFormat.Day(day.Key)</MudText>
+        <MudGrid Spacing="2">
+            @foreach (var card in day)
+            {
+                <MudItem xs="12" md="6" lg="4">
+                    <MudCard Elevation="1" data-testid="journal-card">
+                        <MudCardHeader>
+                            <CardHeaderContent>
+                                @if (card.IsDeleted)
+                                {
+                                    <MudText Typo="Typo.h6" data-testid="journal-card-title">@card.DisplayName</MudText>
+                                }
+                                else
+                                {
+                                    <MudLink Href="@($"/trades/{card.Id}")" Typo="Typo.h6" data-testid="journal-card-title">@card.DisplayName</MudLink>
+                                }
+                                <MudText Typo="Typo.body2">@card.PortfolioName (@card.CurrencyCode)</MudText>
+                            </CardHeaderContent>
+                            <CardHeaderActions>
+                                <MudChip T="string" Size="Size.Small">@TradeFormat.Direction(card.Direction)</MudChip>
+                                <MudChip T="string" Size="Size.Small" Color="@TradeFormat.StatusColor(card.Status)" data-testid="journal-card-status">@card.Status</MudChip>
+                                @if (card.IsDeleted)
+                                {
+                                    <MudChip T="string" Size="Size.Small">Deleted</MudChip>
+                                }
+                            </CardHeaderActions>
+                        </MudCardHeader>
+                        <MudCardContent Class="pt-0">
+                            @if (card.Setup is not null)
+                            {
+                                <MudText Typo="Typo.body2" data-testid="journal-card-setup"><strong>Setup:</strong> @card.Setup</MudText>
+                            }
+                            @if (card.Labels.Count > 0)
+                            {
+                                <div class="my-1">
+                                    @foreach (var label in card.Labels)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="@JournalFormat.LabelColor(label.Kind)" data-testid="journal-card-label">@label.Name</MudChip>
+                                    }
+                                </div>
+                            }
+                            @if (card.Rating is { } rating)
+                            {
+                                <MudRating SelectedValue="rating" ReadOnly="true" Size="Size.Small" data-testid="journal-card-rating" />
+                            }
+                            <MudSimpleTable Dense="true" Elevation="0" Class="my-1">
+                                <tbody>
+                                    <tr>
+                                        <td>R</td>
+                                        <td data-testid="journal-card-r">@JournalFormat.R(card.RMultiple)</td>
+                                        <td>P&amp;L %</td>
+                                        <td data-testid="journal-card-pnl-percent">@TradeFormat.Percent(card.PnlPercent)</td>
+                                    </tr>
+                                    <tr>
+                                        <td>P&amp;L $</td>
+                                        <td colspan="3" data-testid="journal-card-pnl">@TradeFormat.Money(card.NetPnl, card.CurrencyCode, card.AmountsHidden)</td>
+                                    </tr>
+                                </tbody>
+                            </MudSimpleTable>
+                            @if (card.NotesExcerpt is not null)
+                            {
+                                <MudText Typo="Typo.body2" Style="white-space:pre-line" data-testid="journal-card-notes">@card.NotesExcerpt</MudText>
+                            }
+                            @if (card.FirstScreenshot is { } shot)
+                            {
+                                <div class="mt-2">
+                                    @if (!card.ScreenshotsDeferred || _shown.Contains(shot.Id))
+                                    {
+                                        <MudImage Src="@shot.Url" Alt="@(shot.Caption ?? "Screenshot")" Fluid="true" ObjectFit="ObjectFit.Contain" Height="160"
+                                                  UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "journal-card-screenshot" })" />
+                                    }
+                                    else
+                                    {
+                                        <MudPaper Outlined="true" Class="pa-3 d-flex flex-column align-center" data-testid="journal-card-placeholder">
+                                            <MudText Typo="Typo.body2" Class="mb-1">@JournalFormat.ScreenshotPlaceholder</MudText>
+                                            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="@(() => _shown.Add(shot.Id))" data-testid="journal-card-show">Show</MudButton>
+                                        </MudPaper>
+                                    }
+                                    @if (card.ScreenshotCount > 1)
+                                    {
+                                        <MudText Typo="Typo.caption">@card.ScreenshotCount screenshots</MudText>
+                                    }
+                                </div>
+                            }
+                        </MudCardContent>
+                    </MudCard>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+
+    @if (PageCount > 1)
+    {
+        <MudStack Row="true" Justify="Justify.Center" Class="mt-4">
+            <MudPagination Count="PageCount" Selected="@(_pageIndex + 1)" SelectedChanged="OnPageChanged" Color="Color.Primary" data-testid="journal-pages" />
+        </MudStack>
+    }
+}
+
+@code {
+    private const int PageSize = 20;
+    private readonly HashSet<Guid> _shown = [];
+    private PagedResult<JournalCardDto>? _page;
+    private TradeFormOptions? _options;
+    private int _pageIndex;
+
+    protected override string BasePath => "/journal";
+
+    protected override JournalDateBasis DefaultDateBasis => JournalDateBasis.Opened;
+
+    private bool HasPortfolios => _options is { Portfolios.Count: > 0 };
+
+    private int PageCount => _page is null ? 0 : (_page.TotalCount + PageSize - 1) / PageSize;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Time.InitializeAsync();
+        _options = await Dispatcher.Send(new GetTradeFormOptionsQuery());
+        await LoadAsync();
+    }
+
+    protected override Task OnFilterChangedAsync()
+    {
+        _pageIndex = 0;
+        return LoadAsync();
+    }
+
+    private Task OnPageChanged(int page)
+    {
+        _pageIndex = page - 1;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _page = await Dispatcher.Send(new ListMyJournalQuery(CurrentFilter(), _pageIndex, PageSize));
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+            _page = new PagedResult<JournalCardDto>([], 0, 0, PageSize);
+        }
+    }
+}
