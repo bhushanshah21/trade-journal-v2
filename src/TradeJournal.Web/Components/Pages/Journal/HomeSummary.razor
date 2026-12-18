@@ -1,0 +1,62 @@
+@using TradeJournal.Application.Abstractions
+@using TradeJournal.Application.Journal
+@using TradeJournal.Web.Components.Pages.Trades
+@using TradeJournal.Web.Infrastructure
+@inject IDispatcher Dispatcher
+@inject BrowserTime Time
+@inject IDateTimeProvider Clock
+
+<MudPaper Class="pa-4" Elevation="1" data-testid="home-summary">
+    <MudText Typo="Typo.h6" GutterBottom="true">This month (@_monthName)</MudText>
+    @if (_stats is null)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else
+    {
+        <MudGrid Spacing="2" Class="mb-2">
+            @Tile("Closed trades", JournalFormat.Count(_stats.Trades), "home-trades")
+            @Tile("Win rate", TradeFormat.Percent(_stats.WinRate), "home-win-rate")
+            @Tile("Total R", JournalFormat.R(_stats.TotalR), "home-total-r")
+            @Tile("Net P&L", NetPnl, "home-net-pnl")
+        </MudGrid>
+    }
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+        <MudButton Href="/journal" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MenuBook" data-testid="home-journal">Journal</MudButton>
+        <MudButton Href="@_statsHref" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.BarChart" data-testid="home-stats">This month's stats</MudButton>
+        <MudButton Href="/trades/new" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" data-testid="home-new-trade">New trade</MudButton>
+    </MudStack>
+</MudPaper>
+
+@code {
+    private JournalStatsDto? _stats;
+    private string _monthName = string.Empty;
+    private string _statsHref = "/stats";
+
+    private string NetPnl => _stats switch
+    {
+        null => TradeFormat.None,
+        { AmountsHidden: true } => TradeFormat.Hidden,
+        { CurrencyTotals.Count: 0 } => TradeFormat.None,
+        _ => string.Join("; ", _stats.CurrencyTotals.Select(c => JournalFormat.Money(c.NetPnl, c.CurrencyCode, false))),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Time.InitializeAsync();
+        var today = DateOnly.FromDateTime(Time.ToLocal(Clock.UtcNow).DateTime);
+        var first = new DateOnly(today.Year, today.Month, 1);
+        var month = JournalFilterModel.Empty with { DateBasis = JournalDateBasis.Closed, From = first, To = first.AddMonths(1).AddDays(-1) };
+        _monthName = first.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        _statsHref = JournalFilterQueryString.Uri("/stats", month);
+        _stats = await Dispatcher.Send(new GetMyJournalStatsQuery(month.ToFilter(Time, JournalDateBasis.Closed), Time.Zone.Id));
+    }
+
+    private RenderFragment Tile(string label, string value, string testId) =>
+        @<MudItem xs="6" sm="3">
+            <MudPaper Class="pa-3" Elevation="0" Outlined="true">
+                <MudText Typo="Typo.caption">@label</MudText>
+                <MudText Typo="Typo.h6" data-testid="@testId">@value</MudText>
+            </MudPaper>
+        </MudItem>;
+}

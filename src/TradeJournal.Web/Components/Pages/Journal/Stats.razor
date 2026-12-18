@@ -1,0 +1,309 @@
+@page "/stats"
+@attribute [Authorize]
+@inherits JournalFilterPage
+@using TradeJournal.Application.Journal
+@using TradeJournal.Domain.Journal
+@using TradeJournal.Web.Components.Pages.Trades
+@inject IDispatcher Dispatcher
+@inject ISnackbar Snackbar
+
+<PageTitle>Stats</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">Stats</MudText>
+
+<JournalFilterBar Filter="Filter" FilterChanged="SetFilterAsync" DefaultDateBasis="DefaultDateBasis" Current="/stats" />
+
+@if (_stats is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    var s = _stats;
+    @if (LeftOut(s) is { } leftOut)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" data-testid="stats-left-out">@leftOut</MudAlert>
+    }
+
+    @if (s.Trades == 0)
+    {
+        <MudPaper Class="pa-8 d-flex flex-column align-center" Elevation="1" data-testid="stats-empty">
+            <MudIcon Icon="@Icons.Material.Filled.BarChart" Size="Size.Large" Class="mb-2" />
+            <MudText Typo="Typo.h6" Class="mb-4">No closed trades match the filters</MudText>
+            @if (Filter.IsFiltered)
+            {
+                <MudButton Variant="Variant.Outlined" OnClick="@(() => SetFilterAsync(JournalFilterModel.Empty))" data-testid="stats-clear-filters">Clear filters</MudButton>
+            }
+        </MudPaper>
+    }
+    else
+    {
+        <MudGrid Spacing="2" Class="mb-4" data-testid="stats-tiles">
+            @Tile("Trades", JournalFormat.Count(s.Trades), "stat-trades")
+            @Tile("Win rate", TradeFormat.Percent(s.WinRate), "stat-win-rate")
+            @Tile("Net P&L", NetPnl(s), "stat-net-pnl")
+            @Tile("Profit factor", ProfitFactor(s), "stat-profit-factor")
+            @Tile("Expectancy", JournalFormat.R(s.ExpectancyR), "stat-expectancy")
+            @Tile("Total R", JournalFormat.R(s.TotalR), "stat-total-r")
+            @Tile("Max drawdown", JournalFormat.R(s.MaxDrawdownR), "stat-max-drawdown")
+        </MudGrid>
+
+        <MudGrid Spacing="2" Class="mb-4">
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudText Typo="Typo.h6" GutterBottom="true">Figures</MudText>
+                    <MudSimpleTable Dense="true" Elevation="0" data-testid="stats-details">
+                        <tbody>
+                            @Row("Wins / losses / breakevens", $"{s.Wins} / {s.Losses} / {s.Breakevens}", "stat-outcomes")
+                            @Row("Average win %", TradeFormat.Percent(s.AverageWinPercent), "stat-avg-win-percent")
+                            @Row("Average loss %", TradeFormat.Percent(s.AverageLossPercent), "stat-avg-loss-percent")
+                            @Row("Average P&L %", TradeFormat.Percent(s.AveragePnlPercent), "stat-avg-pnl-percent")
+                            @Row("Largest win", $"{JournalFormat.R(s.LargestWinR)} · {TradeFormat.Percent(s.LargestWinPercent)}", "stat-largest-win")
+                            @Row("Largest loss", $"{JournalFormat.R(s.LargestLossR)} · {TradeFormat.Percent(s.LargestLossPercent)}", "stat-largest-loss")
+                            @Row("Average R", JournalFormat.R(s.AverageR), "stat-average-r")
+                            @Row("Median R", JournalFormat.R(s.MedianR), "stat-median-r")
+                            @Row("Trades with a stop", $"{s.TradesWithR} of {s.Trades}", "stat-trades-with-r")
+                            @Row("Account %", s.AccountPercent is not null ? TradeFormat.Percent(s.AccountPercent) : "By portfolio, below", "stat-account-percent")
+                            @Row("Average holding, winners", TradeFormat.Holding(s.AverageHoldingWinners), "stat-holding-winners")
+                            @Row("Average holding, losers", TradeFormat.Holding(s.AverageHoldingLosers), "stat-holding-losers")
+                            @Row("Longest win streak", s.LongestWinStreak.ToString(System.Globalization.CultureInfo.InvariantCulture), "stat-win-streak")
+                            @Row("Longest loss streak", s.LongestLossStreak.ToString(System.Globalization.CultureInfo.InvariantCulture), "stat-loss-streak")
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudText Typo="Typo.h6" GutterBottom="true">By currency</MudText>
+                    <MudSimpleTable Dense="true" Elevation="0" data-testid="stats-currencies">
+                        <thead>
+                            <tr><th>Currency</th><th>Trades</th><th>Net P&amp;L</th><th>Fees</th><th>Avg win</th><th>Avg loss</th><th>Largest win</th><th>Largest loss</th><th>Profit factor</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in s.CurrencyTotals)
+                            {
+                                <tr data-testid="currency-row">
+                                    <td data-testid="currency-code">@c.CurrencyCode</td>
+                                    <td>@c.Trades</td>
+                                    <td data-testid="currency-net-pnl">@TradeFormat.Money(c.NetPnl, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td data-testid="currency-fees">@TradeFormat.Money(c.Fees, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td>@TradeFormat.Money(c.AverageWin, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td>@TradeFormat.Money(c.AverageLoss, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td>@TradeFormat.Money(c.LargestWin, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td>@TradeFormat.Money(c.LargestLoss, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td data-testid="currency-profit-factor">@ProfitFactor(c)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        <MudGrid Spacing="2" Class="mb-4">
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4" Elevation="1" data-testid="chart-r-curve">
+                    <MudText Typo="Typo.h6" GutterBottom="true">Equity curve (R)</MudText>
+                    @if (s.RCurve.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2">No trades with a stop to chart.</MudText>
+                    }
+                    else
+                    {
+                        <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@RCurveSeries(s)" ChartLabels="@CurveLabels(s.RCurve)"
+                                  ChartOptions="@LineOptions(s.RCurve.Count, "R")" Width="100%" Height="260px" />
+                    }
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4" Elevation="1" data-testid="chart-r-distribution">
+                    <MudText Typo="Typo.h6" GutterBottom="true">R distribution</MudText>
+                    <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="@DistributionSeries(s)" ChartLabels="@s.RDistribution.Select(b => b.Label).ToArray()"
+                              ChartOptions="@BarOptions" Width="100%" Height="230px" />
+                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                        @foreach (var bucket in s.RDistribution)
+                        {
+                            <MudChip T="string" Size="Size.Small" data-testid="r-bucket">@bucket.Label: @bucket.Count</MudChip>
+                        }
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+            @if (!s.AmountsHidden)
+            {
+                @foreach (var c in s.CurrencyTotals.Where(c => c.Curve.Count > 0))
+                {
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4" Elevation="1" data-testid="chart-money-curve">
+                            <MudText Typo="Typo.h6" GutterBottom="true">Equity curve (@c.CurrencyCode)</MudText>
+                            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@MoneyCurveSeries(c)" ChartLabels="@CurveLabels(c.Curve)"
+                                      ChartOptions="@LineOptions(c.Curve.Count, c.CurrencyCode)" Width="100%" Height="260px" />
+                        </MudPaper>
+                    </MudItem>
+                }
+            }
+        </MudGrid>
+
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.h6" GutterBottom="true">Breakdowns</MudText>
+            <MudTabs Elevation="0" KeepPanelsAlive="true" data-testid="breakdown-tabs">
+                @foreach (var kind in Enum.GetValues<JournalBreakdownKind>())
+                {
+                    var rows = s.Breakdowns.TryGetValue(kind, out var found) ? found : [];
+                    <MudTabPanel Text="@BreakdownTitle(kind)">
+                        @if (kind is JournalBreakdownKind.Tag or JournalBreakdownKind.Mistake)
+                        {
+                            <MudText Typo="Typo.caption" Class="d-block mb-2">A trade with several @(kind == JournalBreakdownKind.Tag ? "tags" : "mistakes") counts once under each, so these rows don't add up to the total.</MudText>
+                        }
+                        @if (rows.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2">Nothing to show.</MudText>
+                        }
+                        else
+                        {
+                            <MudSimpleTable Dense="true" Hover="true" Elevation="0" data-testid="@($"breakdown-{kind.ToString().ToLowerInvariant()}")">
+                                <thead>
+                                    <tr>
+                                        <th>@BreakdownColumn(kind)</th>
+                                        <th>Trades</th>
+                                        <th>Win rate</th>
+                                        <th>Average R</th>
+                                        <th>Total R</th>
+                                        @if (!s.AmountsHidden)
+                                        {
+                                            <th data-testid="breakdown-pnl-header">Net P&amp;L $</th>
+                                        }
+                                        @if (kind == JournalBreakdownKind.Portfolio)
+                                        {
+                                            <th>Account %</th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in rows)
+                                    {
+                                        <tr data-testid="breakdown-row">
+                                            <td data-testid="breakdown-label">@row.Label</td>
+                                            <td data-testid="breakdown-trades">@row.Trades</td>
+                                            <td>@TradeFormat.Percent(row.WinRate)</td>
+                                            <td>@JournalFormat.R(row.AverageR)</td>
+                                            <td>@JournalFormat.R(row.TotalR)</td>
+                                            @if (!s.AmountsHidden)
+                                            {
+                                                <td data-testid="breakdown-pnl">@JournalFormat.Money(row.NetPnl, false)</td>
+                                            }
+                                            @if (kind == JournalBreakdownKind.Portfolio)
+                                            {
+                                                <td data-testid="breakdown-account-percent">@TradeFormat.Percent(row.AccountPercent)</td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </MudSimpleTable>
+                        }
+                    </MudTabPanel>
+                }
+            </MudTabs>
+        </MudPaper>
+    }
+}
+
+@code {
+    private static readonly BarChartOptions BarOptions = new() { ShowLegend = false, YAxisFormat = "0" };
+
+    private JournalStatsDto? _stats;
+
+    protected override string BasePath => "/stats";
+
+    protected override JournalDateBasis DefaultDateBasis => JournalDateBasis.Closed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Time.InitializeAsync();
+        await LoadAsync();
+    }
+
+    protected override Task OnFilterChangedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _stats = await Dispatcher.Send(new GetMyJournalStatsQuery(CurrentFilter(JournalSort.ClosedAsc), Time.Zone.Id));
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+    }
+
+    /// <summary>What the stats leave out: open and planned trades, and trades without a stop from the R figures.</summary>
+    internal static string? LeftOut(JournalStatsDto s)
+    {
+        var parts = new List<string>();
+        if (s.OpenTradesLeftOut > 0 || s.PlannedTradesLeftOut > 0)
+        {
+            parts.Add($"Stats count closed trades only: {Trades(s.OpenTradesLeftOut, "open")} and {Trades(s.PlannedTradesLeftOut, "planned")} were left out.");
+        }
+
+        if (s.TradesWithoutStop > 0)
+        {
+            parts.Add($"{Trades(s.TradesWithoutStop, "closed")} had no stop and {(s.TradesWithoutStop == 1 ? "is" : "are")} left out of the R figures.");
+        }
+
+        return parts.Count == 0 ? null : string.Join(" ", parts);
+
+        static string Trades(int count, string kind) => count == 1 ? $"1 {kind} trade" : $"{count} {kind} trades";
+    }
+
+    private static string NetPnl(JournalStatsDto s) =>
+        s.AmountsHidden ? TradeFormat.Hidden : string.Join("; ", s.CurrencyTotals.Select(c => JournalFormat.Money(c.NetPnl, c.CurrencyCode, false)));
+
+    private static string ProfitFactor(CurrencyTotalsDto c) =>
+        c.ProfitFactor is not null ? JournalFormat.Ratio(c.ProfitFactor) : c.Losses == 0 && c.Trades > 0 ? JournalFormat.NoLosses : TradeFormat.None;
+
+    private static string ProfitFactor(JournalStatsDto s) => s.CurrencyTotals.Count == 1
+        ? ProfitFactor(s.CurrencyTotals[0])
+        : string.Join("; ", s.CurrencyTotals.Select(c => $"{c.CurrencyCode} {ProfitFactor(c)}"));
+
+    private string[] CurveLabels(IReadOnlyList<EquityPoint> points) =>
+        points.Select(p => JournalFormat.ShortDate(Time.ToLocal(p.ClosedAtUtc))).ToArray();
+
+    private static List<ChartSeries<double>> RCurveSeries(JournalStatsDto s) =>
+        [new ChartSeries<double> { Name = "Cumulative R", Data = s.RCurve.Select(p => (double)p.Value).ToArray() }];
+
+    private static List<ChartSeries<double>> MoneyCurveSeries(CurrencyTotalsDto c) =>
+        [new ChartSeries<double> { Name = $"Cumulative {c.CurrencyCode}", Data = c.Curve.Select(p => (double)p.Value).ToArray() }];
+
+    private static List<ChartSeries<double>> DistributionSeries(JournalStatsDto s) =>
+        [new ChartSeries<double> { Name = "Trades", Data = s.RDistribution.Select(b => (double)b.Count).ToArray() }];
+
+    private static LineChartOptions LineOptions(int points, string unit) => new()
+    {
+        ShowLegend = false,
+        XAxisLabelInterval = Math.Max(1, points / 8),
+        YAxisTitle = unit,
+    };
+
+    private static string BreakdownTitle(JournalBreakdownKind kind) => kind switch
+    {
+        JournalBreakdownKind.Weekday => "By weekday",
+        _ => "By " + kind.ToString().ToLowerInvariant(),
+    };
+
+    private static string BreakdownColumn(JournalBreakdownKind kind) => kind switch
+    {
+        JournalBreakdownKind.Weekday => "Day of the week",
+        _ => kind.ToString(),
+    };
+
+    private RenderFragment Tile(string label, string value, string testId) =>
+        @<MudItem xs="6" sm="4" md="3" lg="2">
+            <MudPaper Class="pa-3" Elevation="1" Style="height:100%">
+                <MudText Typo="Typo.caption">@label</MudText>
+                <MudText Typo="Typo.h6" data-testid="@testId">@value</MudText>
+            </MudPaper>
+        </MudItem>;
+
+    private RenderFragment Row(string label, string value, string testId) =>
+        @<tr><td>@label</td><td data-testid="@testId">@value</td></tr>;
+}
