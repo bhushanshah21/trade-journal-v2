@@ -37,6 +37,7 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
     private readonly List<TradeStop> _stops = [];
     private readonly List<TradeTarget> _targets = [];
     private readonly List<TradeLabelLink> _labelLinks = [];
+    private readonly List<TradeScreenshot> _screenshots = [];
 
     private Trade()
     {
@@ -184,6 +185,9 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     /// <summary>The ids of the trade's tags and mistakes.</summary>
     public IReadOnlyList<Guid> LabelIds => _labelLinks.Select(l => l.LabelId).ToList();
+
+    /// <summary>Screenshot metadata in the trade's order (the bytes are stored apart).</summary>
+    public IReadOnlyList<TradeScreenshot> Screenshots => _screenshots.OrderBy(s => s.Sequence).ToList();
 
     public TradeStop? InitialStop => _stops.FirstOrDefault(s => s.IsInitial);
 
@@ -515,6 +519,96 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
         return true;
     }
 
+    // ------------------------------------------------------------------ screenshots
+
+    /// <summary>
+    /// Adds a screenshot's metadata at the end of the order: at most <see cref="TradeScreenshot.MaxPerTrade"/> per trade,
+    /// 1 byte to 5 MB, with the SHA-256 of its bytes. The caller stores the bytes as a <see cref="TradeScreenshotContent"/>
+    /// in the same unit of work.
+    /// </summary>
+    public TradeScreenshot AddScreenshot(ScreenshotFormat format, long sizeBytes, string sha256, ScreenshotCaption? caption, DateTimeOffset nowUtc)
+    {
+        EnsureNotDeleted();
+        if (!Enum.IsDefined(format))
+        {
+            throw new DomainException(TradeScreenshot.WrongFormatMessage);
+        }
+
+        if (sizeBytes < 1)
+        {
+            throw new DomainException(TradeScreenshot.EmptyMessage);
+        }
+
+        if (sizeBytes > TradeScreenshot.MaxSizeBytes)
+        {
+            throw new DomainException(TradeScreenshot.TooBigMessage);
+        }
+
+        if (!TradeScreenshot.IsSha256Hex(sha256))
+        {
+            throw new DomainException("A screenshot needs the SHA-256 of its bytes.");
+        }
+
+        if (_screenshots.Count >= TradeScreenshot.MaxPerTrade)
+        {
+            throw new DomainException(TradeScreenshot.TooManyMessage);
+        }
+
+        var screenshot = new TradeScreenshot(this, _screenshots.Count, format, (int)sizeBytes, sha256, caption?.Value, nowUtc);
+        _screenshots.Add(screenshot);
+        Touch(nowUtc);
+        return screenshot;
+    }
+
+    /// <summary>Sets or clears a screenshot's caption.</summary>
+    /// <returns>True when the caption changed.</returns>
+    public bool EditScreenshotCaption(Guid screenshotId, ScreenshotCaption? caption, DateTimeOffset nowUtc)
+    {
+        EnsureNotDeleted();
+        if (!FindScreenshot(screenshotId).SetCaption(caption?.Value))
+        {
+            return false;
+        }
+
+        Touch(nowUtc);
+        return true;
+    }
+
+    /// <summary>Removes a screenshot's metadata (the database deletes its bytes with it); the rest close the gap in the order.</summary>
+    public void RemoveScreenshot(Guid screenshotId, DateTimeOffset nowUtc)
+    {
+        EnsureNotDeleted();
+        var screenshot = FindScreenshot(screenshotId);
+        var remaining = Screenshots.Where(s => s.Id != screenshotId).ToList();
+        _screenshots.Remove(screenshot);
+        Renumber(remaining);
+        Touch(nowUtc);
+    }
+
+    /// <summary>Moves a screenshot to <paramref name="newIndex"/> (from 0) in the trade's order.</summary>
+    /// <returns>True when the order changed.</returns>
+    public bool MoveScreenshot(Guid screenshotId, int newIndex, DateTimeOffset nowUtc)
+    {
+        EnsureNotDeleted();
+        var screenshot = FindScreenshot(screenshotId);
+        if (newIndex < 0 || newIndex >= _screenshots.Count)
+        {
+            throw new DomainException("That position is outside this trade's screenshots.");
+        }
+
+        var ordered = Screenshots.Where(s => s.Id != screenshotId).ToList();
+        ordered.Insert(newIndex, screenshot);
+        if (!Renumber(ordered))
+        {
+            return false;
+        }
+
+        Touch(nowUtc);
+        return true;
+    }
+
+    public bool HasScreenshot(Guid screenshotId) => _screenshots.Any(s => s.Id == screenshotId);
+
     // ------------------------------------------------------------------ contract
 
     /// <summary>
@@ -828,6 +922,20 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     private TradeFill FindFill(Guid fillId) =>
         _fills.FirstOrDefault(f => f.Id == fillId) ?? throw new DomainException("This fill no longer exists.");
+
+    private TradeScreenshot FindScreenshot(Guid screenshotId) =>
+        _screenshots.FirstOrDefault(s => s.Id == screenshotId) ?? throw new DomainException(TradeScreenshot.NotFoundMessage);
+
+    private static bool Renumber(IReadOnlyList<TradeScreenshot> ordered)
+    {
+        var changed = false;
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            changed |= ordered[i].SetSequence(i);
+        }
+
+        return changed;
+    }
 
     private int NextFillSequence() => _fills.Count == 0 ? 1 : _fills.Max(f => f.Sequence) + 1;
 

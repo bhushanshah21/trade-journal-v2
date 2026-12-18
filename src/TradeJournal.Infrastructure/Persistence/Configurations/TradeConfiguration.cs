@@ -68,6 +68,7 @@ internal sealed class TradeConfiguration : IEntityTypeConfiguration<Trade>
         // Mapped with the journal tables in the AddJournal migration.
         builder.Ignore(t => t.LabelLinks);
         builder.Ignore(t => t.LabelIds);
+        builder.Ignore(t => t.Screenshots);
 
         builder.HasIndex(t => new { t.OwnerUserId, t.Status });
         builder.HasIndex(t => new { t.OwnerUserId, t.PortfolioId });
