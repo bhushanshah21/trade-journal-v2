@@ -1,6 +1,7 @@
 @page "/trades"
 @attribute [Authorize]
 @using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Journal
 @using TradeJournal.Application.Trades
 @using TradeJournal.Domain.Trades
 @using TradeJournal.Web.Infrastructure
@@ -179,14 +180,14 @@ else
 
     private async Task<GridData<TradeSummaryDto>> LoadAsync(GridState<TradeSummaryDto> state, CancellationToken cancellationToken)
     {
-        var filter = new TradeListFilter(
-            _portfolioId,
-            _status,
-            _symbol,
-            _range?.Start is { } start ? Time.StartOfLocalDayUtc(start) : null,
-            _range?.End is { } end ? Time.EndOfLocalDayUtc(end) : null,
-            _showDeleted,
-            _instrument switch
+        var filter = new JournalFilter(
+            PortfolioId: _portfolioId,
+            Status: _status,
+            Symbol: _symbol,
+            FromUtc: _range?.Start is { } start ? Time.StartOfLocalDayUtc(start) : null,
+            ToUtc: _range?.End is { } end ? Time.EndOfLocalDayUtc(end) : null,
+            IncludeDeleted: _showDeleted,
+            Instrument: _instrument switch
             {
                 StocksOnly => InstrumentType.Stock,
                 OptionsOnly => InstrumentType.Option,

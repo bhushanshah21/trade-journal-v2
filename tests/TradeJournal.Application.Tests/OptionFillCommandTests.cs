@@ -1,5 +1,6 @@
 using TradeJournal.Application.Exceptions;
 using TradeJournal.Application.Tests.Support;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Trades;
 using TradeJournal.Domain.Trades;
 
@@ -264,7 +265,7 @@ public sealed class OptionFillCommandTests
         app.Trades.Seed(deleted);
         var newContract = new OptionContractInput(OptionType.Put, 210m, Expiry);
 
-        (await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter(Instrument: InstrumentType.Option, IncludeDeleted: true)))).Items.Should().BeEmpty();
+        (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter(Instrument: InstrumentType.Option, IncludeDeleted: true)))).Items.Should().BeEmpty();
         var attempts = new Func<Task>[]
         {
             () => app.Dispatcher.Send(new GetMyTradeQuery(open.Id)),

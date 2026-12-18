@@ -1,6 +1,7 @@
 using TradeJournal.Application.Exceptions;
 using TradeJournal.Application.Portfolios;
 using TradeJournal.Application.Tests.Support;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Trades;
 using TradeJournal.Domain.Settings;
 using TradeJournal.Domain.Trades;
@@ -166,7 +167,7 @@ public sealed class TradeRequestTests
             RiskPercent = 2m,
             PositionSizePercent = 40m,
         });
-        var row = (await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter(null, null, null, null, null, false)))).Items.Should().ContainSingle().Subject;
+        var row = (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter()))).Items.Should().ContainSingle().Subject;
         row.Metrics.NetPnl.Should().BeNull();
         row.Metrics.OpenQuantity.Should().BeNull();
 
@@ -273,9 +274,9 @@ public sealed class TradeRequestTests
         var id = await app.Dispatcher.Send(Planned(portfolioId));
 
         await app.Dispatcher.Send(new DeleteTradeCommand(id, app.Trades.Items.Single().Version));
-        (await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter(null, null, null, null, null, false)))).Items.Should().BeEmpty();
+        (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter()))).Items.Should().BeEmpty();
         await FluentActions.Awaiting(() => app.Dispatcher.Send(new GetMyTradeQuery(id))).Should().ThrowAsync<NotFoundException>();
-        (await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter(null, null, null, null, null, true)))).Items.Should().ContainSingle().Which.IsDeleted.Should().BeTrue();
+        (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter(IncludeDeleted: true)))).Items.Should().ContainSingle().Which.IsDeleted.Should().BeTrue();
 
         var portfolio = app.Portfolios.Items.Single();
         await app.Dispatcher.Send(new DeletePortfolioCommand(portfolio.Id, portfolio.Version));
@@ -374,9 +375,9 @@ public sealed class TradeRequestTests
 
         await app.Dispatcher.Send(Planned(portfolioId, fill: new FirstFillInput(10m, 100m, 0m, T0)));
 
-        var open = await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter(null, TradeStatus.Open, null, null, null, false)));
+        var open = await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter(Status: TradeStatus.Open)));
         open.Items.Should().ContainSingle().Which.Symbol.Should().Be("AAPL");
-        var page = await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter(portfolioId, null, "msf", null, null, false), 1, 2));
+        var page = await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter(PortfolioId: portfolioId, Symbol: "msf"), 1, 2));
         page.TotalCount.Should().Be(3);
         page.Items.Should().ContainSingle();
     }

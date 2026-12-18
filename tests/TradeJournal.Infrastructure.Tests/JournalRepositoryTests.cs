@@ -122,7 +122,7 @@ public sealed class JournalRepositoryTests(PostgresFixture fixture)
             var before = host.Logs.Entries.Count;
 
             var loaded = (await trades.GetForOwnerAsync(tradeId, a.Id, false, default))!;
-            var listed = (await trades.ListForOwnerAsync(a.Id, new TradeListFilter(), 0, 10, default)).Items.Single();
+            var listed = (await trades.ListForOwnerAsync(a.Id, new JournalFilter(), 0, 10, default)).Items.Single();
 
             loaded.LabelIds.Should().Equal(tag.Id);
             listed.LabelIds.Should().Equal(tag.Id);

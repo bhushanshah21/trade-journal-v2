@@ -2,6 +2,7 @@ using FluentValidation;
 using TradeJournal.Application.Abstractions;
 using TradeJournal.Application.Auditing;
 using TradeJournal.Application.Exceptions;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Messaging;
 using TradeJournal.Application.Portfolios;
 using TradeJournal.Application.Settings;
@@ -9,8 +10,8 @@ using TradeJournal.Domain.Trades;
 
 namespace TradeJournal.Application.Trades;
 
-/// <summary>A page of the signed-in user's own trades, newest opened first (page index starts at 0).</summary>
-public sealed record ListMyTradesQuery(TradeListFilter Filter, int PageIndex = 0, int PageSize = 25) : IRequest<PagedResult<TradeSummaryDto>>;
+/// <summary>A page of the signed-in user's own trades matching the filter, in its sort (page index starts at 0).</summary>
+public sealed record ListMyTradesQuery(JournalFilter Filter, int PageIndex = 0, int PageSize = 25) : IRequest<PagedResult<TradeSummaryDto>>;
 
 public sealed class ListMyTradesValidator : AbstractValidator<ListMyTradesQuery>
 {
@@ -18,24 +19,33 @@ public sealed class ListMyTradesValidator : AbstractValidator<ListMyTradesQuery>
 
     public ListMyTradesValidator()
     {
-        RuleFor(q => q.Filter).NotNull();
+        RuleFor(q => q.Filter).NotNull().SetValidator(new JournalFilterValidator());
         RuleFor(q => q.PageIndex).InclusiveBetween(0, 100_000);
         RuleFor(q => q.PageSize).InclusiveBetween(1, MaxPageSize);
-        RuleFor(q => q.Filter)
-            .Must(f => f.FromUtc is null || f.ToUtc is null || f.FromUtc <= f.ToUtc)
-            .WithMessage("The start date must be before the end date.")
-            .When(q => q.Filter is not null);
     }
 }
 
-public sealed class ListMyTradesHandler(ICurrentUser currentUser, ITradeRepository trades, TradeMapper mapper)
+public sealed class ListMyTradesHandler(ICurrentUser currentUser, ITradeRepository trades, TradeMapper mapper, IDateTimeProvider clock)
     : IRequestHandler<ListMyTradesQuery, PagedResult<TradeSummaryDto>>
 {
     public async Task<PagedResult<TradeSummaryDto>> Handle(ListMyTradesQuery request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var owner = currentUser.RequireUserId();
-        var page = await trades.ListForOwnerAsync(owner, request.Filter, request.PageIndex, request.PageSize, cancellationToken).ConfigureAwait(false);
+        PagedResult<Trade> page;
+        if (request.Filter.NeedsCalculation)
+        {
+            // Outcome, has-stop and the P&L % and R sorts need the calculated figures, so this pages after them.
+            var all = await trades.ListForJournalAsync(owner, request.Filter, cancellationToken).ConfigureAwait(false);
+            var matching = JournalFilterApplier.Apply(all, request.Filter, clock.UtcNow);
+            page = new PagedResult<Trade>(
+                matching.Skip(request.PageIndex * request.PageSize).Take(request.PageSize).ToList(), matching.Count, request.PageIndex, request.PageSize);
+        }
+        else
+        {
+            page = await trades.ListForOwnerAsync(owner, request.Filter, request.PageIndex, request.PageSize, cancellationToken).ConfigureAwait(false);
+        }
+
         var items = await mapper.ToSummariesAsync(page.Items, cancellationToken).ConfigureAwait(false);
         return new PagedResult<TradeSummaryDto>(items, page.TotalCount, page.PageIndex, page.PageSize);
     }

@@ -1,4 +1,5 @@
 using TradeJournal.Application.Tests.Support;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Trades;
 using TradeJournal.Domain.Trades;
 
@@ -89,7 +90,7 @@ public sealed class OptionQueryTests
         var trade = SeedStock(app, portfolioId);
 
         var dto = await app.Dispatcher.Send(new GetMyTradeQuery(trade.Id));
-        var row = (await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter()))).Items.Single();
+        var row = (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter()))).Items.Single();
 
         dto.Should().BeEquivalentTo(new
         {
@@ -114,7 +115,7 @@ public sealed class OptionQueryTests
         var trade = SeedCall(app, portfolioId);
 
         var dto = await app.Dispatcher.Send(new GetMyTradeQuery(trade.Id));
-        var row = (await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter()))).Items.Single();
+        var row = (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter()))).Items.Single();
 
         foreach (var metrics in new[] { dto.Metrics, row.Metrics })
         {
@@ -150,9 +151,9 @@ public sealed class OptionQueryTests
         closed.AddFill(FillSide.Sell, Quantity.Create(2), Price.Create(6m), 0m, T0.AddHours(1), T0.AddHours(1));
         app.Clock.UtcNow = new DateTimeOffset(2027, 1, 16, 15, 0, 0, TimeSpan.Zero);
 
-        var options = (await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter(Instrument: InstrumentType.Option)))).Items;
-        var stocks = (await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter(Instrument: InstrumentType.Stock)))).Items;
-        var all = (await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter()))).Items;
+        var options = (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter(Instrument: InstrumentType.Option)))).Items;
+        var stocks = (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter(Instrument: InstrumentType.Stock)))).Items;
+        var all = (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter()))).Items;
 
         options.Should().HaveCount(2).And.OnlyContain(r => r.Instrument == InstrumentType.Option && r.ContractLabel == "AAPL 15 Jan 2027 200 C");
         options.Single(r => r.Id == open.Id).PastExpiration.Should().BeTrue();

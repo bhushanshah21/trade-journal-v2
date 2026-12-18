@@ -1,4 +1,5 @@
 using TradeJournal.Application.Auditing;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Trades;
 using TradeJournal.Domain.Journal;
 using TradeJournal.Domain.Trades;
@@ -21,44 +22,20 @@ public sealed class InMemoryTrades : ITradeRepository
 
     public int Saves { get; private set; }
 
-    public Task<PagedResult<Trade>> ListForOwnerAsync(Guid ownerUserId, TradeListFilter filter, int pageIndex, int pageSize, CancellationToken cancellationToken)
+    public Task<PagedResult<Trade>> ListForOwnerAsync(Guid ownerUserId, JournalFilter filter, int pageIndex, int pageSize, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(filter);
-        var query = Owned(ownerUserId, filter.IncludeDeleted);
-        if (filter.PortfolioId is { } portfolioId)
-        {
-            query = query.Where(t => t.PortfolioId == portfolioId);
-        }
-
-        if (filter.Status is { } status)
-        {
-            query = query.Where(t => t.Status == status);
-        }
-
-        if (filter.Instrument is { } instrument)
-        {
-            query = query.Where(t => t.Instrument == instrument);
-        }
-
-        if (!string.IsNullOrWhiteSpace(filter.Symbol))
-        {
-            var symbol = Symbol.Normalize(filter.Symbol);
-            query = query.Where(t => t.Symbol.StartsWith(symbol, StringComparison.Ordinal));
-        }
-
-        if (filter.FromUtc is { } from)
-        {
-            query = query.Where(t => (t.OpenedAtUtc ?? t.CreatedAtUtc) >= from);
-        }
-
-        if (filter.ToUtc is { } to)
-        {
-            query = query.Where(t => (t.OpenedAtUtc ?? t.CreatedAtUtc) <= to);
-        }
-
-        var all = query.OrderByDescending(t => t.OpenedAtUtc ?? t.CreatedAtUtc).ThenByDescending(t => t.Id).ToList();
+        var all = Filtered(ownerUserId, filter);
         return Task.FromResult(new PagedResult<Trade>(all.Skip(pageIndex * pageSize).Take(pageSize).ToList(), all.Count, pageIndex, pageSize));
     }
+
+    public Task<IReadOnlyList<Trade>> ListForJournalAsync(Guid ownerUserId, JournalFilter filter, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Trade>>(Filtered(ownerUserId, filter));
+
+    public Task<IReadOnlyList<string>> SetupsForOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken) =>
+        Task.FromResult(SetupSuggestions.From(Owned(ownerUserId, false)
+            .Where(t => t.Setup is not null)
+            .GroupBy(t => t.Setup!, StringComparer.Ordinal)
+            .Select(g => (g.Key, g.Count()))));
 
     public Task<Trade?> GetForOwnerAsync(Guid id, Guid ownerUserId, bool includeDeleted, CancellationToken cancellationToken) =>
         Task.FromResult(Owned(ownerUserId, includeDeleted).SingleOrDefault(t => t.Id == id));
@@ -107,6 +84,41 @@ public sealed class InMemoryTrades : ITradeRepository
 
     private static void SetVersion(Trade t, uint version) =>
         typeof(Trade).GetProperty(nameof(Trade.Version))!.SetValue(t, version);
+
+    /// <summary>The stored part of the filter, as the real repository applies it in SQL.</summary>
+    private List<Trade> Filtered(Guid ownerUserId, JournalFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        bool Owns(Guid id, LabelKind kind) => Labels.Any(l => l.Id == id && l.OwnerUserId == ownerUserId && l.Kind == kind);
+        if (!filter.Tags.All(id => Owns(id, LabelKind.Tag)) || !filter.Mistakes.All(id => Owns(id, LabelKind.Mistake)))
+        {
+            return [];
+        }
+
+        var symbol = string.IsNullOrWhiteSpace(filter.Symbol) ? null : Symbol.Normalize(filter.Symbol);
+        var setup = filter.SetupKey;
+        var closed = filter.DateBasis == JournalDateBasis.Closed;
+        var query = Owned(ownerUserId, filter.IncludeDeleted).Where(t =>
+            (filter.PortfolioId is null || t.PortfolioId == filter.PortfolioId)
+            && (filter.Instrument is null || t.Instrument == filter.Instrument)
+            && (filter.Status is null || t.Status == filter.Status)
+            && (symbol is null || t.Symbol.StartsWith(symbol, StringComparison.Ordinal))
+            && (filter.Direction is null || t.Direction == filter.Direction)
+            && (filter.Style is null || t.Style == filter.Style)
+            && (setup is null || (t.Setup is not null && t.Setup.ToUpperInvariant() == setup))
+            && filter.Tags.Concat(filter.Mistakes).All(id => t.LabelIds.Contains(id))
+            && (filter.Rating is null || t.Rating == filter.Rating)
+            && (filter.FromUtc is null || (closed ? t.ClosedAtUtc >= filter.FromUtc : (t.OpenedAtUtc ?? t.CreatedAtUtc) >= filter.FromUtc))
+            && (filter.ToUtc is null || (closed ? t.ClosedAtUtc <= filter.ToUtc : (t.OpenedAtUtc ?? t.CreatedAtUtc) <= filter.ToUtc)));
+
+        return (filter.Sort switch
+        {
+            JournalSort.OpenedAsc => query.OrderBy(t => t.OpenedAtUtc ?? t.CreatedAtUtc).ThenBy(t => t.Id),
+            JournalSort.ClosedDesc => query.OrderBy(t => t.ClosedAtUtc is null).ThenByDescending(t => t.ClosedAtUtc).ThenByDescending(t => t.Id),
+            JournalSort.ClosedAsc => query.OrderBy(t => t.ClosedAtUtc is null).ThenBy(t => t.ClosedAtUtc).ThenBy(t => t.Id),
+            _ => query.OrderByDescending(t => t.OpenedAtUtc ?? t.CreatedAtUtc).ThenByDescending(t => t.Id),
+        }).ToList();
+    }
 
     private IEnumerable<Trade> Owned(Guid ownerUserId, bool includeDeleted) =>
         Items.Where(t => t.OwnerUserId == ownerUserId && (includeDeleted || !t.IsDeleted));
