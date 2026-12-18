@@ -1,7 +1,9 @@
 using TradeJournal.Application.Abstractions;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Portfolios;
 using TradeJournal.Application.Preferences;
 using TradeJournal.Application.Settings;
+using TradeJournal.Domain.Journal;
 using TradeJournal.Domain.Portfolios;
 using TradeJournal.Domain.Settings;
 using TradeJournal.Domain.Trades;
@@ -18,6 +20,7 @@ public sealed class TradeMapper(
     IUserPreferencesRepository preferences,
     IPortfolioRepository portfolios,
     IAppSettingsRepository settings,
+    ITradeLabelRepository labels,
     IDateTimeProvider clock)
 {
     public async Task<IReadOnlyList<TradeSummaryDto>> ToSummariesAsync(IReadOnlyList<Trade> trades, CancellationToken cancellationToken)
@@ -25,6 +28,7 @@ public sealed class TradeMapper(
         ArgumentNullException.ThrowIfNull(trades);
         var hide = await AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
         var owned = await PortfoliosAsync(cancellationToken).ConfigureAwait(false);
+        var labelsById = await LabelsAsync(trades, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         return trades.Select(t =>
         {
@@ -54,7 +58,10 @@ public sealed class TradeMapper(
                 t.ExpirationDate,
                 t.Multiplier,
                 option.DaysToExpiration,
-                option.PastExpiration);
+                option.PastExpiration)
+            {
+                Labels = LabelsOf(t, labelsById),
+            };
         }).ToList();
     }
 
@@ -63,6 +70,7 @@ public sealed class TradeMapper(
         ArgumentNullException.ThrowIfNull(trade);
         var hide = await AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
         var owned = await PortfoliosAsync(cancellationToken).ConfigureAwait(false);
+        var labelsById = await LabelsAsync([trade], cancellationToken).ConfigureAwait(false);
         var setting = await TargetCountAsync(settings, cancellationToken).ConfigureAwait(false);
         var portfolio = owned.GetValueOrDefault(trade.PortfolioId);
         var now = clock.UtcNow;
@@ -113,7 +121,10 @@ public sealed class TradeMapper(
             trade.Multiplier,
             option.DaysToExpiration,
             option.PastExpiration,
-            option.CanCloseAsExpired);
+            option.CanCloseAsExpired)
+        {
+            Labels = LabelsOf(trade, labelsById),
+        };
     }
 
     /// <summary>The signed-in user's hide-$ setting. Fails closed: with no known user, amounts are hidden.</summary>
@@ -167,6 +178,29 @@ public sealed class TradeMapper(
                     trade.IsPastExpiration(nowUtc),
                     trade.Status == TradeStatus.Open && trade.ExpirationDate is { } expiration && TradeStyleRule.MarketDate(nowUtc) >= expiration)
                 : default;
+    }
+
+    /// <summary>The trade's labels, tags first then mistakes, each by name.</summary>
+    private static List<LabelDto> LabelsOf(Trade trade, Dictionary<Guid, TradeLabel> labelsById) =>
+        trade.LabelIds
+            .Select(labelsById.GetValueOrDefault)
+            .OfType<TradeLabel>()
+            .OrderBy(l => l.Kind)
+            .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(l => new LabelDto(l.Id, l.Kind, l.Name))
+            .ToList();
+
+    /// <summary>The signed-in user's labels used by these trades, read once.</summary>
+    private async Task<Dictionary<Guid, TradeLabel>> LabelsAsync(IReadOnlyList<Trade> trades, CancellationToken cancellationToken)
+    {
+        var ids = trades.SelectMany(t => t.LabelIds).Distinct().ToList();
+        if (ids.Count == 0 || currentUser.UserId is not { } userId)
+        {
+            return [];
+        }
+
+        var found = await labels.GetForOwnerAsync(ids, userId, cancellationToken).ConfigureAwait(false);
+        return found.ToDictionary(l => l.Id);
     }
 
     private async Task<Dictionary<Guid, Portfolio>> PortfoliosAsync(CancellationToken cancellationToken)
