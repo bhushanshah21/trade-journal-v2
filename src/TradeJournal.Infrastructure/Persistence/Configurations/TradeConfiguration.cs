@@ -65,6 +65,10 @@ internal sealed class TradeConfiguration : IEntityTypeConfiguration<Trade>
         builder.Ignore(t => t.IsOption);
         builder.Ignore(t => t.DisplayName);
 
+        // Mapped with the journal tables in the AddJournal migration.
+        builder.Ignore(t => t.LabelLinks);
+        builder.Ignore(t => t.LabelIds);
+
         builder.HasIndex(t => new { t.OwnerUserId, t.Status });
         builder.HasIndex(t => new { t.OwnerUserId, t.PortfolioId });
         builder.HasIndex(t => new { t.OwnerUserId, t.Symbol });

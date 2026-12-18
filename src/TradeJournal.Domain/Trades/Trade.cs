@@ -1,6 +1,7 @@
 using System.Globalization;
 using TradeJournal.Domain.Auditing;
 using TradeJournal.Domain.Common;
+using TradeJournal.Domain.Journal;
 
 namespace TradeJournal.Domain.Trades;
 
@@ -25,9 +26,17 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
     public const string StockReasonMessage = "Expired, exercised and assigned are only for options.";
     public const string UseCloseAsExpiredMessage = "Use Close as expired to record an option expiring.";
 
+    /// <summary>The most tags and mistakes, together, that one trade can have.</summary>
+    public const int MaxLabels = 20;
+
+    public const string TooManyLabelsMessage = "A trade can have up to 20 tags and mistakes.";
+    public const string DuplicateLabelMessage = "Each tag or mistake can only be on a trade once.";
+    public const string LabelOwnerMessage = "A trade can only use its owner's tags and mistakes.";
+
     private readonly List<TradeFill> _fills = [];
     private readonly List<TradeStop> _stops = [];
     private readonly List<TradeTarget> _targets = [];
+    private readonly List<TradeLabelLink> _labelLinks = [];
 
     private Trade()
     {
@@ -169,6 +178,12 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     /// <summary>Targets by number.</summary>
     public IReadOnlyList<TradeTarget> Targets => _targets.OrderBy(t => t.Number).ToList();
+
+    /// <summary>The trade's tags and mistakes, as links to the owner's labels.</summary>
+    public IReadOnlyList<TradeLabelLink> LabelLinks => _labelLinks.ToList();
+
+    /// <summary>The ids of the trade's tags and mistakes.</summary>
+    public IReadOnlyList<Guid> LabelIds => _labelLinks.Select(l => l.LabelId).ToList();
 
     public TradeStop? InitialStop => _stops.FirstOrDefault(s => s.IsInitial);
 
@@ -454,6 +469,51 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     /// <summary>The number of target rows the form shows and accepts: max(the admin setting, the rows in use).</summary>
     public int AllowedTargetRows(int setting) => Math.Min(TradeTarget.MaxNumber, Math.Max(setting, TargetRowsInUse));
+
+    // ------------------------------------------------------------------ tags and mistakes
+
+    /// <summary>
+    /// Replaces the trade's tags and mistakes with <paramref name="labels"/>: they must belong to the trade's owner, at most
+    /// <see cref="MaxLabels"/> in total, each once. Only real changes add or remove links, so only they are audited.
+    /// </summary>
+    /// <returns>True when anything changed.</returns>
+    public bool SetLabels(IReadOnlyCollection<TradeLabel> labels, DateTimeOffset nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        EnsureNotDeleted();
+        if (labels.Any(l => l is null || l.OwnerUserId != OwnerUserId))
+        {
+            throw new DomainException(LabelOwnerMessage);
+        }
+
+        if (labels.Select(l => l.Id).Distinct().Count() != labels.Count)
+        {
+            throw new DomainException(DuplicateLabelMessage);
+        }
+
+        if (labels.Count > MaxLabels)
+        {
+            throw new DomainException(TooManyLabelsMessage);
+        }
+
+        var wanted = labels.Select(l => l.Id).ToHashSet();
+        var removed = _labelLinks.RemoveAll(l => !wanted.Contains(l.LabelId));
+        var existing = _labelLinks.Select(l => l.LabelId).ToHashSet();
+        var added = 0;
+        foreach (var label in labels.Where(l => !existing.Contains(l.Id)))
+        {
+            _labelLinks.Add(new TradeLabelLink(this, label, nowUtc));
+            added++;
+        }
+
+        if (removed == 0 && added == 0)
+        {
+            return false;
+        }
+
+        Touch(nowUtc);
+        return true;
+    }
 
     // ------------------------------------------------------------------ contract
 
