@@ -24,3 +24,4 @@
 {"type":"intervention","ts":"2026-12-12T22:10:39.395Z","feature":"portfolios","reason":"plan approved"}
 {"type":"intervention","ts":"2026-12-13T00:24:40.990Z","feature":"stock-trades","reason":"plan approved"}
 {"type":"intervention","ts":"2026-12-15T03:21:32.069Z","feature":"options","reason":"plan approved"}
+{"type":"request","ts":"2026-12-18T00:02:14.102Z","feature":"journal","reason":"Plan journal views and stats: browse and filter trades, P&L, win rate and R stats, tags, mistakes and screenshots"}
