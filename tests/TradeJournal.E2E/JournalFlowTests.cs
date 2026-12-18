@@ -60,8 +60,8 @@ public sealed class JournalFlowTests(AppFixture app)
         await Assertions.Expect(page.GetByTestId("stat-trades")).ToHaveTextAsync("1");
         await Assertions.Expect(page.GetByTestId("stat-win-rate")).ToHaveTextAsync("100.00%");
 
-        // 26: the nav menu has the journal and the stats.
-        await page.GetByRole(AriaRole.Link, new() { Name = "Journal", Exact = true }).ClickAsync();
+        // 26: the nav menu has the journal and the stats. The filter bar has a "Journal" link too, so look in the nav menu only.
+        await JournalSteps.NavLink(page, "Journal").ClickAsync();
         await page.WaitForURLAsync("**/journal");
         await Assertions.Expect(page.GetByTestId("journal-card")).ToHaveCountAsync(2);
     }
@@ -125,7 +125,7 @@ public sealed class JournalFlowTests(AppFixture app)
         await TradeSteps.PlanAsync(page, "NVDA");
 
         // 13: the headline figures.
-        await page.GetByRole(AriaRole.Link, new() { Name = "Stats", Exact = true }).ClickAsync();
+        await JournalSteps.NavLink(page, "Stats").ClickAsync();
         await page.WaitForURLAsync("**/stats");
         await Assertions.Expect(page.GetByTestId("stat-trades")).ToHaveTextAsync("3");
         await Assertions.Expect(page.GetByTestId("stat-outcomes")).ToHaveTextAsync("1 / 1 / 1");
@@ -177,11 +177,11 @@ public sealed class JournalFlowTests(AppFixture app)
         await Assertions.Expect(page.GetByTestId("stat-win-rate")).ToHaveTextAsync("100.00%");
         await Assertions.Expect(page.GetByTestId("stat-total-r")).ToHaveTextAsync("12.34R");
         await Assertions.Expect(page.GetByTestId("chart-money-curve")).ToHaveCountAsync(0);
-        (await page.ContentAsync()).Should().NotContain("6,170").And.NotContain("6170");
+        JournalSteps.WithoutGuids(await page.ContentAsync()).Should().NotContain("6,170").And.NotContain("6170");
 
         await page.GotoAsync("/");
         await Assertions.Expect(page.GetByTestId("home-net-pnl")).ToHaveTextAsync("Hidden");
-        (await page.ContentAsync()).Should().NotContain("6,170").And.NotContain("6170");
+        JournalSteps.WithoutGuids(await page.ContentAsync()).Should().NotContain("6,170").And.NotContain("6170");
 
         // 21: the journal and the trade page show placeholders and request no image.
         await page.GotoAsync("/journal");
@@ -239,6 +239,17 @@ public sealed class JournalFlowTests(AppFixture app)
 
 internal static class JournalSteps
 {
+    /// <summary>A link in the nav menu, by its exact name (pages can have links with the same name, such as the filter bar's).</summary>
+    public static ILocator NavLink(IPage page, string name) =>
+        page.Locator(".mud-navmenu").GetByRole(AriaRole.Link, new() { Name = name, Exact = true });
+
+    /// <summary>
+    /// The page source with GUIDs taken out: MudBlazor element ids and trade ids in links are random, and a hidden amount made
+    /// only of hex digits, such as 6170, can turn up inside one by chance.
+    /// </summary>
+    public static string WithoutGuids(string html) =>
+        Regex.Replace(html, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<guid>");
+
     /// <summary>Types a new label into a picker and picks the "Add" suggestion.</summary>
     public static async Task AddLabelAsync(IPage page, string picker, string name)
     {

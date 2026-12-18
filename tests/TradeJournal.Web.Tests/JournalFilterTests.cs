@@ -95,8 +95,14 @@ public sealed class JournalFilterTests : WebTestContext
 
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-symbol]").Select(e => e.TextContent.Trim()).Should().Equal("MSFT"));
         Nav.Uri.Should().EndWith("/trades?symbol=MSFT");
-        cut.Find("[data-testid=view-journal]").GetAttribute("href").Should().Be("/journal?symbol=MSFT");
-        cut.Find("[data-testid=view-stats]").GetAttribute("href").Should().Be("/stats?symbol=MSFT");
+
+        // The grid can show its new rows before the filter bar re-renders with the new filter (the symbol box answers on a
+        // debounce timer), so wait for the view links too.
+        cut.WaitForAssertion(() =>
+        {
+            cut.Find("[data-testid=view-journal]").GetAttribute("href").Should().Be("/journal?symbol=MSFT");
+            cut.Find("[data-testid=view-stats]").GetAttribute("href").Should().Be("/stats?symbol=MSFT");
+        });
 
         cut.Find("[data-testid=filter-instrument-options]").Click();
 
