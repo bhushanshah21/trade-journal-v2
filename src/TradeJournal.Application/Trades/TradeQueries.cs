@@ -31,21 +31,8 @@ public sealed class ListMyTradesHandler(ICurrentUser currentUser, ITradeReposito
     public async Task<PagedResult<TradeSummaryDto>> Handle(ListMyTradesQuery request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var owner = currentUser.RequireUserId();
-        PagedResult<Trade> page;
-        if (request.Filter.NeedsCalculation)
-        {
-            // Outcome, has-stop and the P&L % and R sorts need the calculated figures, so this pages after them.
-            var all = await trades.ListForJournalAsync(owner, request.Filter, cancellationToken).ConfigureAwait(false);
-            var matching = JournalFilterApplier.Apply(all, request.Filter, clock.UtcNow);
-            page = new PagedResult<Trade>(
-                matching.Skip(request.PageIndex * request.PageSize).Take(request.PageSize).ToList(), matching.Count, request.PageIndex, request.PageSize);
-        }
-        else
-        {
-            page = await trades.ListForOwnerAsync(owner, request.Filter, request.PageIndex, request.PageSize, cancellationToken).ConfigureAwait(false);
-        }
-
+        var page = await JournalPaging.PageAsync(trades, currentUser.RequireUserId(), request.Filter, request.PageIndex, request.PageSize, clock.UtcNow, cancellationToken)
+            .ConfigureAwait(false);
         var items = await mapper.ToSummariesAsync(page.Items, cancellationToken).ConfigureAwait(false);
         return new PagedResult<TradeSummaryDto>(items, page.TotalCount, page.PageIndex, page.PageSize);
     }

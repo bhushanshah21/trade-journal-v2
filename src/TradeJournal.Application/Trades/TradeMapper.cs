@@ -23,6 +23,10 @@ public sealed class TradeMapper(
     ITradeLabelRepository labels,
     IDateTimeProvider clock)
 {
+    public const int NotesExcerptLines = 3;
+
+    public const int NotesExcerptLength = 280;
+
     public async Task<IReadOnlyList<TradeSummaryDto>> ToSummariesAsync(IReadOnlyList<Trade> trades, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(trades);
@@ -129,6 +133,65 @@ public sealed class TradeMapper(
             Screenshots = trade.Screenshots.Select(ScreenshotDto.From).ToList(),
             ScreenshotsDeferred = hide,
         };
+    }
+
+    public async Task<IReadOnlyList<JournalCardDto>> ToCardsAsync(IReadOnlyList<Trade> trades, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(trades);
+        var hide = await AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
+        var owned = await PortfoliosAsync(cancellationToken).ConfigureAwait(false);
+        var labelsById = await LabelsAsync(trades, cancellationToken).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        return trades.Select(t =>
+        {
+            var portfolio = owned.GetValueOrDefault(t.PortfolioId);
+            var metrics = TradeCalculator.Calculate(t, portfolio?.StartingBalance, now);
+            var screenshots = t.Screenshots;
+            return new JournalCardDto(
+                t.Id,
+                t.PortfolioId,
+                portfolio?.Name ?? string.Empty,
+                portfolio?.CurrencyCode ?? Currency.Default.Code,
+                t.Instrument,
+                t.DisplayName,
+                t.Direction,
+                t.Style,
+                t.Status,
+                t.Setup,
+                LabelsOf(t, labelsById),
+                t.Rating,
+                metrics.RMultiple,
+                metrics.PnlPercent,
+                hide || !metrics.HasFills ? null : metrics.NetPnl,
+                NotesExcerpt(t.Notes),
+                screenshots.Count == 0 ? null : ScreenshotDto.From(screenshots[0]),
+                screenshots.Count,
+                hide,
+                hide,
+                t.CreatedAtUtc,
+                t.OpenedAtUtc,
+                t.ClosedAtUtc,
+                t.IsDeleted);
+        }).ToList();
+    }
+
+    /// <summary>The first lines of the notes for a card: at most <see cref="NotesExcerptLines"/> lines and <see cref="NotesExcerptLength"/> characters.</summary>
+    public static string? NotesExcerpt(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(notes))
+        {
+            return null;
+        }
+
+        var lines = notes.Trim().ReplaceLineEndings("\n").Split('\n');
+        var excerpt = string.Join('\n', lines.Take(NotesExcerptLines)).TrimEnd();
+        var cut = excerpt.Length > NotesExcerptLength || lines.Length > NotesExcerptLines;
+        if (excerpt.Length > NotesExcerptLength)
+        {
+            excerpt = excerpt[..NotesExcerptLength].TrimEnd();
+        }
+
+        return cut ? excerpt + "\u2026" : excerpt;
     }
 
     /// <summary>The signed-in user's hide-$ setting. Fails closed: with no known user, amounts are hidden.</summary>
