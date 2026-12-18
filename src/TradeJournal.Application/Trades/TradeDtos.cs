@@ -84,6 +84,15 @@ public sealed record TradeSummaryDto(
 
     /// <summary>The trade's tags, then its mistakes, each by name.</summary>
     public IReadOnlyList<LabelDto> Labels { get; init; } = [];
+
+    /// <summary>The trade's screenshots in order. The images load from each one's URL.</summary>
+    public IReadOnlyList<ScreenshotDto> Screenshots { get; init; } = [];
+
+    /// <summary>
+    /// True while the owner hides dollar amounts: a screenshot may show amounts the app can't redact, so the page shows a
+    /// placeholder and loads an image only when the user asks for it.
+    /// </summary>
+    public bool ScreenshotsDeferred { get; init; }
 }
 
 /// <summary>A trade with its fills, stop history, targets and figures. Built only by <see cref="TradeMapper"/>.</summary>
@@ -131,6 +140,15 @@ public sealed record TradeDetailDto(
 
     /// <summary>The trade's tags, then its mistakes, each by name.</summary>
     public IReadOnlyList<LabelDto> Labels { get; init; } = [];
+
+    /// <summary>The trade's screenshots in order. The images load from each one's URL.</summary>
+    public IReadOnlyList<ScreenshotDto> Screenshots { get; init; } = [];
+
+    /// <summary>
+    /// True while the owner hides dollar amounts: a screenshot may show amounts the app can't redact, so the page shows a
+    /// placeholder and loads an image only when the user asks for it.
+    /// </summary>
+    public bool ScreenshotsDeferred { get; init; }
 }
 
 /// <summary>A portfolio the user can put a trade in.</summary>

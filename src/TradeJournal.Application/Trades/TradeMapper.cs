@@ -61,6 +61,8 @@ public sealed class TradeMapper(
                 option.PastExpiration)
             {
                 Labels = LabelsOf(t, labelsById),
+                Screenshots = t.Screenshots.Select(ScreenshotDto.From).ToList(),
+                ScreenshotsDeferred = hide,
             };
         }).ToList();
     }
@@ -124,6 +126,8 @@ public sealed class TradeMapper(
             option.CanCloseAsExpired)
         {
             Labels = LabelsOf(trade, labelsById),
+            Screenshots = trade.Screenshots.Select(ScreenshotDto.From).ToList(),
+            ScreenshotsDeferred = hide,
         };
     }
 
