@@ -1,0 +1,265 @@
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Journal
+@using TradeJournal.Application.Trades
+@using TradeJournal.Domain.Journal
+@inject IDispatcher Dispatcher
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudPaper Class="pa-4 mt-4" Elevation="1" data-testid="screenshots-section">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-2" Wrap="Wrap.Wrap">
+        <MudText Typo="Typo.h6">Screenshots</MudText>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudTextField T="string" @bind-Value="_caption" Label="Caption (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="@ScreenshotCaption.MaxLength"
+                          Disabled="@(_busy || Full)" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "screenshot-caption-input" })" />
+            <div data-testid="screenshot-upload">
+                <MudFileUpload T="IReadOnlyList<IBrowserFile>" Accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" OnFilesChanged="UploadAsync"
+                               MaximumFileCount="@TradeScreenshot.MaxPerTrade" Disabled="@(_busy || Full)">
+                    <CustomContent>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CloudUpload" OnClick="@context.OpenFilePickerAsync"
+                                   Disabled="@(_busy || Full)" data-testid="upload-screenshot">Upload</MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+            </div>
+        </MudStack>
+    </MudStack>
+    <MudText Typo="Typo.caption" Class="mb-2 d-block">PNG, JPEG or WebP, up to 5 MB each and @TradeScreenshot.MaxPerTrade per trade.</MudText>
+    @if (_busy)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" data-testid="screenshots-busy" />
+    }
+
+    @if (Trade.Screenshots.Count == 0)
+    {
+        <MudText Typo="Typo.body2" data-testid="screenshots-empty">No screenshots yet.</MudText>
+    }
+    else
+    {
+        <MudGrid Spacing="2">
+            @for (var i = 0; i < Trade.Screenshots.Count; i++)
+            {
+                var index = i;
+                var shot = Trade.Screenshots[index];
+                var visible = IsVisible(shot);
+                <MudItem xs="12" sm="6" md="4" lg="3">
+                    <MudCard Elevation="1" data-testid="screenshot-card">
+                        <MudCardContent Class="pa-2">
+                            @if (visible)
+                            {
+                                <MudImage Src="@shot.Url" Alt="@(shot.Caption ?? "Screenshot")" Fluid="true" ObjectFit="ObjectFit.Contain" Height="180"
+                                          UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "screenshot-image" })" />
+                            }
+                            else
+                            {
+                                <MudPaper Outlined="true" Class="pa-4 d-flex flex-column align-center justify-center" Style="height:180px" data-testid="screenshot-placeholder">
+                                    <MudIcon Icon="@Icons.Material.Filled.VisibilityOff" Class="mb-2" />
+                                    <MudText Typo="Typo.body2" Class="mb-2">@JournalFormat.ScreenshotPlaceholder</MudText>
+                                    <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="@(() => Show(shot))" data-testid="screenshot-show">Show</MudButton>
+                                </MudPaper>
+                            }
+                            @if (_editing == shot.Id)
+                            {
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-2">
+                                    <MudTextField T="string" @bind-Value="_editCaption" Label="Caption" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="@ScreenshotCaption.MaxLength"
+                                                  Error="@(_editError is not null)" ErrorText="@_editError"
+                                                  UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "screenshot-caption-edit" })" />
+                                    <MudIconButton Icon="@Icons.Material.Filled.Check" Size="Size.Small" Color="Color.Primary" OnClick="@(() => SaveCaptionAsync(shot))" Disabled="_busy"
+                                                   aria-label="Save caption" data-testid="screenshot-caption-save" />
+                                    <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="CancelCaption" aria-label="Cancel" />
+                                </MudStack>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2" Class="mt-2" data-testid="screenshot-caption">@(shot.Caption ?? "No caption")</MudText>
+                            }
+                        </MudCardContent>
+                        <MudCardActions Class="pa-1">
+                            <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" Disabled="@(_busy || index == 0)" OnClick="@(() => MoveAsync(shot, index - 1))"
+                                           aria-label="Move up" data-testid="screenshot-up" />
+                            <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" Disabled="@(_busy || index == Trade.Screenshots.Count - 1)"
+                                           OnClick="@(() => MoveAsync(shot, index + 1))" aria-label="Move down" data-testid="screenshot-down" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Disabled="_busy" OnClick="@(() => EditCaption(shot))" aria-label="Edit caption"
+                                           data-testid="screenshot-edit" />
+                            @if (visible)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.ZoomIn" Size="Size.Small" OnClick="@(() => ViewAsync(shot))" aria-label="View full size"
+                                               data-testid="screenshot-view" />
+                            }
+                            <MudSpacer />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" Disabled="_busy" OnClick="@(() => DeleteAsync(shot))"
+                                           aria-label="Delete screenshot" data-testid="screenshot-delete" />
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+</MudPaper>
+
+@code {
+    private readonly HashSet<Guid> _shown = [];
+    private string? _caption;
+    private Guid? _editing;
+    private string? _editCaption;
+    private string? _editError;
+    private bool _busy;
+
+    /// <summary>The trade whose screenshots these are.</summary>
+    [Parameter, EditorRequired]
+    public TradeDetailDto Trade { get; set; } = default!;
+
+    /// <summary>Reloads the trade after a change and returns it (with its new version), or null when it's gone.</summary>
+    [Parameter, EditorRequired]
+    public Func<Task<TradeDetailDto?>> Reload { get; set; } = default!;
+
+    private bool Full => Trade.Screenshots.Count >= TradeScreenshot.MaxPerTrade;
+
+    /// <summary>
+    /// While amounts are hidden a screenshot may show dollar amounts the app can't redact, so no image is requested until
+    /// the user presses Show on that one screenshot.
+    /// </summary>
+    private bool IsVisible(ScreenshotDto shot) => !Trade.ScreenshotsDeferred || _shown.Contains(shot.Id);
+
+    private void Show(ScreenshotDto shot) => _shown.Add(shot.Id);
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        if (e.FileCount + Trade.Screenshots.Count > TradeScreenshot.MaxPerTrade)
+        {
+            Snackbar.Add(JournalMessages.TooManyScreenshots, Severity.Error);
+            return;
+        }
+
+        _busy = true;
+        var current = Trade;
+        var added = 0;
+        try
+        {
+            foreach (var file in e.GetMultipleFiles(TradeScreenshot.MaxPerTrade))
+            {
+                if (file.Size > TradeScreenshot.MaxSizeBytes)
+                {
+                    Snackbar.Add(JournalMessages.TooBig, Severity.Error);
+                    continue;
+                }
+
+                try
+                {
+                    await using var stream = file.OpenReadStream(TradeScreenshot.MaxSizeBytes);
+                    await Dispatcher.Send(new AddScreenshotCommand(current.Id, stream, file.Size, _caption, current.Version));
+                    added++;
+                }
+                catch (RequestValidationException ex)
+                {
+                    Snackbar.Add(string.Join(" ", ex.Errors.SelectMany(x => x.Value)), Severity.Error);
+                    break;
+                }
+                catch (Exception ex) when (UiErrors.IsExpected(ex))
+                {
+                    Snackbar.Add(ex.Message, ex is NotFoundException ? Severity.Warning : Severity.Error);
+                    if (ex is not BusinessRuleException)
+                    {
+                        break;
+                    }
+                }
+
+                if (await Reload() is not { } reloaded)
+                {
+                    return;
+                }
+
+                current = reloaded;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (added > 0)
+        {
+            _caption = null;
+            Snackbar.Add(added == 1 ? "Screenshot added." : $"{added} screenshots added.", Severity.Success);
+        }
+
+        await Reload();
+    }
+
+    private void EditCaption(ScreenshotDto shot)
+    {
+        _editing = shot.Id;
+        _editCaption = shot.Caption;
+        _editError = null;
+    }
+
+    private void CancelCaption()
+    {
+        _editing = null;
+        _editError = null;
+    }
+
+    private async Task SaveCaptionAsync(ScreenshotDto shot)
+    {
+        if (ScreenshotCaption.Check(_editCaption) is { } error)
+        {
+            _editError = error;
+            return;
+        }
+
+        if (await RunAsync(new UpdateScreenshotCaptionCommand(Trade.Id, shot.Id, _editCaption, Trade.Version), "Caption saved."))
+        {
+            _editing = null;
+        }
+    }
+
+    private Task MoveAsync(ScreenshotDto shot, int newIndex) =>
+        RunAsync(new MoveScreenshotCommand(Trade.Id, shot.Id, newIndex, Trade.Version), "Screenshot moved.");
+
+    private async Task DeleteAsync(ScreenshotDto shot)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Delete screenshot", "Delete this screenshot? The image is removed for good.", yesText: "Delete", cancelText: "Cancel");
+        if (confirmed == true)
+        {
+            await RunAsync(new DeleteScreenshotCommand(Trade.Id, shot.Id, Trade.Version), "Screenshot deleted.");
+        }
+    }
+
+    private async Task ViewAsync(ScreenshotDto shot)
+    {
+        var parameters = new DialogParameters<ScreenshotDialog> { { d => d.Url, shot.Url }, { d => d.Caption, shot.Caption } };
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true, CloseButton = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<ScreenshotDialog>(shot.Caption ?? "Screenshot", parameters, options);
+    }
+
+    /// <summary>Sends a change; true when it saved. The trade reloads either way, so a concurrency error shows the latest state.</summary>
+    private async Task<bool> RunAsync(IRequest<Unit> command, string success)
+    {
+        _busy = true;
+        var saved = false;
+        try
+        {
+            await Dispatcher.Send(command);
+            Snackbar.Add(success, Severity.Success);
+            saved = true;
+        }
+        catch (RequestValidationException ex)
+        {
+            Snackbar.Add(string.Join(" ", ex.Errors.SelectMany(x => x.Value)), Severity.Error);
+        }
+        catch (NotFoundException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await Reload();
+        return saved;
+    }
+}

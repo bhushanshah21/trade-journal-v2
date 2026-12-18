@@ -1,0 +1,114 @@
+@using TradeJournal.Domain.Journal
+
+<div data-testid="@TestId">
+    <MudAutocomplete T="string" @ref="_input" Label="@Label" Value="_text" ValueChanged="AddAsync" SearchFunc="SearchAsync" CoerceText="false" CoerceValue="false"
+                     ResetValueOnEmptyText="true" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="@LabelName.MaxLength" Disabled="Disabled"
+                     HelperText="@Help" Error="@(Error is not null)" ErrorText="@Error" DebounceInterval="150"
+                     UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = TestId + "-input" })">
+        <ItemTemplate>
+            @if (IsNew(context))
+            {
+                <span data-testid="@(TestId + "-new")">Add "@context.Trim()"</span>
+            }
+            else
+            {
+                <span data-testid="@(TestId + "-suggestion")">@context</span>
+            }
+        </ItemTemplate>
+    </MudAutocomplete>
+    <div class="mt-1">
+        @foreach (var name in Names)
+        {
+            <MudChip T="string" Value="@name" Size="Size.Small" Color="@JournalFormat.LabelColor(Kind)" Disabled="Disabled"
+                     OnClose="@(_ => RemoveAsync(name))" data-testid="@(TestId + "-chip")">@name</MudChip>
+        }
+    </div>
+</div>
+
+@code {
+    private MudAutocomplete<string>? _input;
+    private string? _text;
+
+    /// <summary>Tag or mistake: sets the chip colour.</summary>
+    [Parameter]
+    public LabelKind Kind { get; set; }
+
+    [Parameter]
+    public string Label { get; set; } = "Tags";
+
+    /// <summary>The names on the trade. A name the user doesn't have yet is created when the trade saves.</summary>
+    [Parameter]
+    public IReadOnlyList<string> Names { get; set; } = [];
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<string>> NamesChanged { get; set; }
+
+    /// <summary>The user's existing labels of this kind, suggested as they type.</summary>
+    [Parameter]
+    public IReadOnlyList<string> Suggestions { get; set; } = [];
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public string TestId { get; set; } = "label-picker";
+
+    private string Help => Kind == LabelKind.Mistake ? "Pick a mistake or type a new one." : "Pick a tag or type a new one.";
+
+    /// <summary>
+    /// Suggestions for the typed text: an existing label with that name first; otherwise the typed text (as a new label),
+    /// then existing labels containing it. Labels already on the trade aren't offered again.
+    /// </summary>
+    public Task<IEnumerable<string>> SearchAsync(string? text, CancellationToken cancellationToken)
+    {
+        var chosen = Names.Select(LabelName.Normalize).ToHashSet(StringComparer.Ordinal);
+        var available = Suggestions.Where(s => !chosen.Contains(LabelName.Normalize(s))).ToList();
+        var typed = text?.Trim() ?? string.Empty;
+        if (typed.Length == 0)
+        {
+            return Task.FromResult<IEnumerable<string>>(available);
+        }
+
+        var matches = available.Where(s => s.Contains(typed, StringComparison.OrdinalIgnoreCase)).ToList();
+        var key = LabelName.Normalize(typed);
+        var exact = matches.FirstOrDefault(s => LabelName.Normalize(s) == key);
+        IEnumerable<string> result = exact is not null
+            ? [exact, .. matches.Where(s => !ReferenceEquals(s, exact))]
+            : chosen.Contains(key) || LabelName.Check(typed) is not null ? matches : [typed, .. matches];
+        return Task.FromResult(result);
+    }
+
+    /// <summary>Adds a name (an existing label's spelling when one matches ignoring case and spaces), unless the trade has it already.</summary>
+    public async Task AddAsync(string? value)
+    {
+        var typed = value?.Trim();
+        if (string.IsNullOrEmpty(typed))
+        {
+            return;
+        }
+
+        var key = LabelName.Normalize(typed);
+        var name = Suggestions.FirstOrDefault(s => LabelName.Normalize(s) == key) ?? typed;
+        if (!Names.Any(n => LabelName.Normalize(n) == key))
+        {
+            await NamesChanged.InvokeAsync([.. Names, name]);
+        }
+
+        _text = null;
+        if (_input is not null)
+        {
+            await _input.ClearAsync();
+        }
+    }
+
+    private Task RemoveAsync(string name) => NamesChanged.InvokeAsync(Names.Where(n => n != name).ToList());
+
+    private bool IsNew(string item)
+    {
+        var key = LabelName.Normalize(item);
+        return !Suggestions.Any(s => LabelName.Normalize(s) == key);
+    }
+}

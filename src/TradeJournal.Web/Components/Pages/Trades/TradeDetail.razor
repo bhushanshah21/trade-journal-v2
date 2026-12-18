@@ -1,7 +1,10 @@
 @page "/trades/{Id:guid}"
 @attribute [Authorize]
 @using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Journal
 @using TradeJournal.Application.Trades
+@using TradeJournal.Domain.Journal
+@using TradeJournal.Web.Components.Pages.Journal
 @using TradeJournal.Domain.Trades
 @using TradeJournal.Web.Infrastructure
 @inject IDispatcher Dispatcher
@@ -79,6 +82,25 @@ else
         @Tile("Active stop", TradeFormat.Price(m.ActiveStop), "metric-active-stop")
         @Tile("Holding time", TradeFormat.Holding(m.HoldingTime), "metric-holding")
     </MudGrid>
+
+    <MudPaper Class="pa-4 mb-4" Elevation="1" data-testid="labels-section">
+        <MudText Typo="Typo.h6" GutterBottom="true">Tags and mistakes</MudText>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="6">
+                <LabelPicker Kind="LabelKind.Tag" Label="Tags" @bind-Names="_tagNames" Suggestions="TagSuggestions" Disabled="_busy" TestId="trade-tags" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <LabelPicker Kind="LabelKind.Mistake" Label="Mistakes" @bind-Names="_mistakeNames" Suggestions="MistakeSuggestions" Disabled="_busy" TestId="trade-mistakes" />
+            </MudItem>
+        </MudGrid>
+        @if (_errorSection == "labels" && _errors.Count > 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Error" data-testid="labels-error">@string.Join(" ", _errors.SelectMany(e => e.Value).Distinct())</MudText>
+        }
+        <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-2">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveLabelsAsync" Disabled="_busy" data-testid="save-labels">Save tags and mistakes</MudButton>
+        </MudStack>
+    </MudPaper>
 
     <MudTabs Elevation="1" Rounded="true" TabPanelsClass="pa-4" KeepPanelsAlive="true" @bind-ActivePanelIndex="_tab">
         <MudTabPanel Text="Fills" data-testid="tab-fills">
@@ -265,9 +287,10 @@ else
                                      UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "detail-planned-entry" })" />
                 </MudItem>
                 <MudItem xs="12" sm="8">
-                    <MudTextField T="string" @bind-Value="_setup" Label="Setup" Variant="Variant.Outlined" MaxLength="@TradeText.SetupMaxLength"
-                                  Error="@HasError("Setup", "details")" ErrorText="@ErrorFor("Setup", "details")"
-                                  UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "detail-setup" })" />
+                    <MudAutocomplete T="string" @bind-Value="_setup" Label="Setup" Variant="Variant.Outlined" MaxLength="@TradeText.SetupMaxLength"
+                                     SearchFunc="SearchSetupsAsync" CoerceValue="true" CoerceText="false"
+                                     Error="@HasError("Setup", "details")" ErrorText="@ErrorFor("Setup", "details")"
+                                     UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "detail-setup" })" />
                 </MudItem>
                 <MudItem xs="12" sm="4">
                     <MudText Typo="Typo.caption">Rating</MudText>
@@ -284,6 +307,8 @@ else
             </MudStack>
         </MudTabPanel>
     </MudTabs>
+
+    <TradeScreenshots Trade="t" Reload="ReloadAsync" />
 }
 
 @code {
@@ -305,6 +330,10 @@ else
     private decimal? _contractStrike;
     private DateTime? _contractExpiration;
     private int? _contractMultiplier;
+    private IReadOnlyList<string> _tagNames = [];
+    private IReadOnlyList<string> _mistakeNames = [];
+    private IReadOnlyList<TradeLabelDto> _labels = [];
+    private IReadOnlyList<string> _setups = [];
 
     [Parameter]
     public Guid Id { get; set; }
@@ -313,11 +342,31 @@ else
 
     private FillSide ExitSide => _trade?.Direction == TradeDirection.Short ? FillSide.Buy : FillSide.Sell;
 
+    private IReadOnlyList<string> TagSuggestions => _labels.Where(l => l.Kind == LabelKind.Tag).Select(l => l.Name).ToList();
+
+    private IReadOnlyList<string> MistakeSuggestions => _labels.Where(l => l.Kind == LabelKind.Mistake).Select(l => l.Name).ToList();
+
     protected override async Task OnInitializedAsync()
     {
         await Time.InitializeAsync();
         await LoadAsync();
+        if (_trade is not null)
+        {
+            _labels = await Dispatcher.Send(new ListMyLabelsQuery());
+            _setups = await Dispatcher.Send(new ListMySetupsQuery());
+        }
     }
+
+    /// <summary>Reloads the trade for the screenshots section and returns it, or null once it's gone.</summary>
+    private async Task<TradeDetailDto?> ReloadAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+        return _trade;
+    }
+
+    private Task<IEnumerable<string>> SearchSetupsAsync(string? text, CancellationToken cancellationToken) =>
+        Task.FromResult(string.IsNullOrWhiteSpace(text) ? _setups : _setups.Where(s => s.Contains(text.Trim(), StringComparison.OrdinalIgnoreCase)));
 
     private async Task LoadAsync()
     {
@@ -344,6 +393,8 @@ else
         _contractStrike = _trade.StrikePrice;
         _contractExpiration = _trade.ExpirationDate?.ToDateTime(TimeOnly.MinValue);
         _contractMultiplier = _trade.Multiplier;
+        _tagNames = _trade.Labels.Where(l => l.Kind == LabelKind.Tag).Select(l => l.Name).ToList();
+        _mistakeNames = _trade.Labels.Where(l => l.Kind == LabelKind.Mistake).Select(l => l.Name).ToList();
     }
 
     private RenderFragment Tile(string label, string value, string testId) =>
@@ -408,6 +459,17 @@ else
 
     private Task SaveTargetsAsync() =>
         _trade is null ? Task.CompletedTask : RunAsync(new SetTradeTargetsCommand(_trade.Id, _targets.Select(r => r.ToRow()).ToList(), _trade.Version), "Targets saved.", "targets");
+
+    private async Task SaveLabelsAsync()
+    {
+        if (_trade is null)
+        {
+            return;
+        }
+
+        await RunAsync(new SetTradeLabelsCommand(_trade.Id, _tagNames, _mistakeNames, _trade.Version), "Tags and mistakes saved.", "labels");
+        _labels = await Dispatcher.Send(new ListMyLabelsQuery());
+    }
 
     private Task SaveDetailsAsync()
     {

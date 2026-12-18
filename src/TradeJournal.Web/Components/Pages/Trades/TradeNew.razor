@@ -2,7 +2,10 @@
 @attribute [Authorize]
 @using TradeJournal.Application.Abstractions
 @using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Journal
 @using TradeJournal.Application.Trades
+@using TradeJournal.Domain.Journal
+@using TradeJournal.Web.Components.Pages.Journal
 @using TradeJournal.Domain.Trades
 @using TradeJournal.Web.Infrastructure
 @inject IDispatcher Dispatcher
@@ -122,14 +125,27 @@ else
 
                     <MudGrid Spacing="2">
                         <MudItem xs="12" sm="8">
-                            <MudTextField T="string" @bind-Value="_setup" Label="Setup" Variant="Variant.Outlined" MaxLength="@TradeText.SetupMaxLength"
-                                          Error="@HasError("Setup")" ErrorText="@ErrorFor("Setup")"
-                                          UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-setup" })" />
+                            <MudAutocomplete T="string" @bind-Value="_setup" Label="Setup" Variant="Variant.Outlined" MaxLength="@TradeText.SetupMaxLength"
+                                             SearchFunc="SearchSetupsAsync" CoerceValue="true" CoerceText="false"
+                                             Error="@HasError("Setup")" ErrorText="@ErrorFor("Setup")"
+                                             UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-setup" })" />
                         </MudItem>
                         <MudItem xs="12" sm="4">
                             <MudText Typo="Typo.caption">Rating</MudText>
                             <MudRating @bind-SelectedValue="_rating" data-testid="trade-rating" />
                         </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <LabelPicker Kind="LabelKind.Tag" Label="Tags" @bind-Names="_tagNames" Suggestions="TagSuggestions" Error="@LabelErrors("TagNames")" TestId="trade-tags" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <LabelPicker Kind="LabelKind.Mistake" Label="Mistakes" @bind-Names="_mistakeNames" Suggestions="MistakeSuggestions" Error="@LabelErrors("MistakeNames")" TestId="trade-mistakes" />
+                        </MudItem>
+                        @if (ErrorFor("Labels") is { } labelsError)
+                        {
+                            <MudItem xs="12">
+                                <MudText Typo="Typo.body2" Color="Color.Error" data-testid="labels-error">@labelsError</MudText>
+                            </MudItem>
+                        }
                         <MudItem xs="12">
                             <MudTextField T="string" @bind-Value="_notes" Label="Notes" Variant="Variant.Outlined" Lines="3" MaxLength="@TradeText.NotesMaxLength"
                                           Error="@HasError("Notes")" ErrorText="@ErrorFor("Notes")"
@@ -221,6 +237,10 @@ else
     private TimeSpan? _fillTime;
     private TradePreviewDto? _preview;
     private bool _saving;
+    private IReadOnlyList<string> _tagNames = [];
+    private IReadOnlyList<string> _mistakeNames = [];
+    private IReadOnlyList<TradeLabelDto> _labels = [];
+    private IReadOnlyList<string> _setups = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -232,6 +252,22 @@ else
         var now = Time.ToLocal(Clock.UtcNow);
         _fillDate = now.Date;
         _fillTime = new TimeSpan(now.Hour, now.Minute, 0);
+        _labels = await Dispatcher.Send(new ListMyLabelsQuery());
+        _setups = await Dispatcher.Send(new ListMySetupsQuery());
+    }
+
+    private IReadOnlyList<string> TagSuggestions => _labels.Where(l => l.Kind == LabelKind.Tag).Select(l => l.Name).ToList();
+
+    private IReadOnlyList<string> MistakeSuggestions => _labels.Where(l => l.Kind == LabelKind.Mistake).Select(l => l.Name).ToList();
+
+    private Task<IEnumerable<string>> SearchSetupsAsync(string? text, CancellationToken cancellationToken) =>
+        Task.FromResult(string.IsNullOrWhiteSpace(text) ? _setups : _setups.Where(s => s.Contains(text.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>The messages for one picker's names (TagNames[0], TagNames[1] and so on), or null.</summary>
+    private string? LabelErrors(string field)
+    {
+        var messages = _errors.Where(e => e.Key.StartsWith(field + "[", StringComparison.Ordinal)).SelectMany(e => e.Value).Distinct().ToList();
+        return messages.Count == 0 ? null : string.Join(" ", messages);
     }
 
     private bool IsOption => _instrument == InstrumentType.Option;
@@ -341,7 +377,9 @@ else
                 _rating == 0 ? null : _rating,
                 FirstFill(),
                 _instrument,
-                Contract()));
+                Contract(),
+                _tagNames,
+                _mistakeNames));
             Snackbar.Add($"Saved {SavedName()}.", Severity.Success);
             Navigation.NavigateTo($"/trades/{id}");
         }
