@@ -1,8 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using TradeJournal.Application.Auditing;
 using TradeJournal.Application.Exceptions;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Trades;
+using TradeJournal.Domain.Journal;
 using TradeJournal.Domain.Trades;
+using TradeJournal.Infrastructure.Persistence.Configurations;
 
 namespace TradeJournal.Infrastructure.Persistence;
 
@@ -62,6 +66,8 @@ internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFac
             .Include(t => t.Fills)
             .Include(t => t.Stops)
             .Include(t => t.Targets)
+            .Include(t => t.LabelLinks)
+            .Include(t => t.Screenshots)
             .AsSplitQuery()
             .AsNoTracking()
             .ToListAsync(cancellationToken)
@@ -103,6 +109,29 @@ internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFac
         _unitOfWork.Trades.Add(trade);
     }
 
+    public void AddLabels(IEnumerable<TradeLabel> labels)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        var context = _unitOfWork ?? throw new InvalidOperationException("Load or add a trade before adding its new labels.");
+        context.TradeLabels.AddRange(labels);
+    }
+
+    public void AddScreenshotContent(TradeScreenshotContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var context = _unitOfWork ?? throw new InvalidOperationException("Load a trade for update before adding a screenshot.");
+        context.TradeScreenshotContents.Add(content);
+    }
+
+    public async Task<TradeScreenshotContent?> GetScreenshotContentAsync(Guid screenshotId, Guid ownerUserId, CancellationToken cancellationToken)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.TradeScreenshotContents
+            .AsNoTracking()
+            .SingleOrDefaultAsync(c => c.ScreenshotId == screenshotId && c.OwnerUserId == ownerUserId, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         var context = _unitOfWork ?? throw new InvalidOperationException("There is nothing to save: no trade was loaded for update or added.");
@@ -113,6 +142,15 @@ internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFac
         catch (DbUpdateConcurrencyException ex)
         {
             throw new ConcurrencyException(TradeMessages.ChangedElsewhere, ex);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: TradeLabelConfiguration.UniqueNameIndex or TradeLabelLinkConfiguration.UniqueLinkIndex,
+        })
+        {
+            // Another tab created the same tag or linked it first.
+            throw new ConcurrencyException(JournalMessages.LabelAddedElsewhere, ex);
         }
         finally
         {
@@ -129,8 +167,14 @@ internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFac
         return query.Where(t => t.OwnerUserId == ownerUserId);
     }
 
+    /// <summary>The trade with every child it loads with: never the screenshot bytes, which only <see cref="GetScreenshotContentAsync"/> reads.</summary>
     private static IQueryable<Trade> WithChildren(IQueryable<Trade> query) =>
-        query.Include(t => t.Fills).Include(t => t.Stops).Include(t => t.Targets).AsSplitQuery();
+        query.Include(t => t.Fills)
+            .Include(t => t.Stops)
+            .Include(t => t.Targets)
+            .Include(t => t.LabelLinks)
+            .Include(t => t.Screenshots)
+            .AsSplitQuery();
 
     private async Task<AppDbContext> StartUnitOfWorkAsync(CancellationToken cancellationToken)
     {

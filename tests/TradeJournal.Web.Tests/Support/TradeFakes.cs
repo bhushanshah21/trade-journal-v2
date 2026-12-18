@@ -1,5 +1,6 @@
 using TradeJournal.Application.Auditing;
 using TradeJournal.Application.Trades;
+using TradeJournal.Domain.Journal;
 using TradeJournal.Domain.Trades;
 
 namespace TradeJournal.Web.Tests.Support;
@@ -7,7 +8,16 @@ namespace TradeJournal.Web.Tests.Support;
 /// <summary>In-memory trades. Saving bumps every version, like PostgreSQL's xmin.</summary>
 public sealed class InMemoryTrades : ITradeRepository
 {
+    private readonly List<TradeLabel> _pendingLabels = [];
+    private readonly List<TradeScreenshotContent> _pendingContents = [];
+
     public List<Trade> Items { get; } = [];
+
+    /// <summary>Saved labels; shared with the in-memory label repository.</summary>
+    public List<TradeLabel> Labels { get; } = [];
+
+    /// <summary>Saved screenshot bytes.</summary>
+    public List<TradeScreenshotContent> Contents { get; } = [];
 
     public int Saves { get; private set; }
 
@@ -61,9 +71,24 @@ public sealed class InMemoryTrades : ITradeRepository
 
     public void Add(Trade trade) => Items.Add(trade);
 
+    public void AddLabels(IEnumerable<TradeLabel> labels) => _pendingLabels.AddRange(labels);
+
+    public void AddScreenshotContent(TradeScreenshotContent content) => _pendingContents.Add(content);
+
+    public Task<TradeScreenshotContent?> GetScreenshotContentAsync(Guid screenshotId, Guid ownerUserId, CancellationToken cancellationToken) =>
+        Task.FromResult(Contents.SingleOrDefault(c => c.ScreenshotId == screenshotId && c.OwnerUserId == ownerUserId));
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         Saves++;
+        Labels.AddRange(_pendingLabels);
+        Contents.AddRange(_pendingContents);
+        _pendingLabels.Clear();
+        _pendingContents.Clear();
+
+        // Like ON DELETE CASCADE: bytes go with their screenshot.
+        var live = Items.SelectMany(t => t.Screenshots).Select(s => s.Id).ToHashSet();
+        Contents.RemoveAll(c => !live.Contains(c.ScreenshotId));
         foreach (var t in Items)
         {
             SetVersion(t, t.Version + 1);
