@@ -60,6 +60,20 @@ public static class WebAppBuilder
             options.Cookie.Name = "tradejournal.auth";
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
+
+            // An image request can't follow a login redirect, so a screenshot address answers 401 instead.
+            var redirectToLogin = options.Events.OnRedirectToLogin;
+            options.Events.OnRedirectToLogin = context =>
+            {
+                if (ScreenshotEndpoints.IsScreenshotPath(context.Request.Path))
+                {
+                    ScreenshotEndpoints.DisableStatusCodePages(context.HttpContext);
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return Task.CompletedTask;
+                }
+
+                return redirectToLogin(context);
+            };
         });
 
         // Check the cookie against the database on every request: a changed security stamp (lock, password
@@ -100,5 +114,6 @@ public static class WebAppBuilder
         app.MapStaticAssets().AllowAnonymous();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
         app.MapAccountEndpoints();
+        app.MapScreenshotEndpoints();
     }
 }

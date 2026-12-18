@@ -59,5 +59,23 @@ public sealed class NavMenuTests : BunitContext, IAsyncLifetime
         cut.FindAll("a[href='/settings']").Should().BeEmpty();
         cut.FindAll("a[href='/portfolios']").Should().BeEmpty();
         cut.FindAll("a[href='/trades']").Should().BeEmpty();
+        cut.FindAll("a[href='/journal']").Should().BeEmpty();
+        cut.FindAll("a[href='/stats']").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Journal_and_stats_follow_trades_for_signed_in_users()
+    {
+        var auth = AddAuthorization();
+        auth.SetAuthorized("user@example.com");
+        auth.SetRoles(Roles.User);
+
+        var cut = Render<NavMenu>();
+
+        cut.FindAll("a[href='/journal']").Should().ContainSingle().Which.TextContent.Should().Contain("Journal");
+        cut.FindAll("a[href='/stats']").Should().ContainSingle().Which.TextContent.Should().Contain("Stats");
+        var hrefs = cut.FindAll("a").Select(a => a.GetAttribute("href")).ToList();
+        hrefs.IndexOf("/trades").Should().BeLessThan(hrefs.IndexOf("/journal"));
+        hrefs.IndexOf("/journal").Should().BeLessThan(hrefs.IndexOf("/stats"));
     }
 }

@@ -1,13 +1,13 @@
 @page "/trades"
 @attribute [Authorize]
 @using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Journal
 @using TradeJournal.Application.Trades
 @using TradeJournal.Domain.Trades
-@using TradeJournal.Web.Infrastructure
+@using TradeJournal.Web.Components.Pages.Journal
+@inherits JournalFilterPage
 @inject IDispatcher Dispatcher
 @inject ISnackbar Snackbar
-@inject NavigationManager Navigation
-@inject BrowserTime Time
 
 <PageTitle>Trades</PageTitle>
 
@@ -15,7 +15,7 @@
     <MudText Typo="Typo.h4" HtmlTag="h1">Trades</MudText>
     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="4">
         <MudSwitch T="bool" @bind-Value="_showDte" Color="Color.Primary" Label="Show DTE" data-testid="show-dte" />
-        <MudSwitch T="bool" Value="_showDeleted" ValueChanged="OnShowDeletedChanged" Color="Color.Primary" Label="Show deleted" data-testid="show-deleted-trades" />
+        <MudSwitch T="bool" Value="Filter.IncludeDeleted" ValueChanged="OnShowDeletedChanged" Color="Color.Primary" Label="Show deleted" data-testid="show-deleted-trades" />
         <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade" />
     </MudStack>
 </MudStack>
@@ -26,43 +26,9 @@
 }
 else
 {
-    <MudPaper Class="pa-4 mb-4" Elevation="1">
-        <MudGrid Spacing="2">
-            <MudItem xs="12" sm="6" md="3">
-                <MudSelect T="Guid?" Label="Portfolio" Value="_portfolioId" ValueChanged="OnPortfolioChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" data-testid="filter-portfolio">
-                    @foreach (var portfolio in _options.Portfolios)
-                    {
-                        <MudSelectItem T="Guid?" Value="@portfolio.Id">@portfolio.Name (@portfolio.CurrencyCode)</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="12" sm="6" md="2">
-                <MudSelect T="TradeStatus?" Label="Status" Value="_status" ValueChanged="OnStatusChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" data-testid="filter-status">
-                    @foreach (var status in Enum.GetValues<TradeStatus>())
-                    {
-                        <MudSelectItem T="TradeStatus?" Value="@status">@status</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="12" sm="6" md="3">
-                <MudTextField T="string" Label="Symbol" Value="_symbol" ValueChanged="OnSymbolChanged" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                              DebounceInterval="300" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-symbol" })" />
-            </MudItem>
-            <MudItem xs="12" sm="6" md="4">
-                <MudToggleGroup T="string" Value="_instrument" ValueChanged="OnInstrumentChanged" SelectionMode="SelectionMode.SingleSelection" Color="Color.Primary"
-                                CheckMark="false" Size="Size.Small" data-testid="filter-instrument">
-                    <MudToggleItem Value="@AllInstruments" Text="All" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-instrument-all" })" />
-                    <MudToggleItem Value="@StocksOnly" Text="Stocks" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-instrument-stocks" })" />
-                    <MudToggleItem Value="@OptionsOnly" Text="Options" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-instrument-options" })" />
-                </MudToggleGroup>
-            </MudItem>
-            <MudItem xs="12" sm="6" md="4">
-                <MudDateRangePicker Label="Opened between" DateRange="_range" DateRangeChanged="OnRangeChanged" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
-            </MudItem>
-        </MudGrid>
-    </MudPaper>
+    <JournalFilterBar Filter="Filter" FilterChanged="SetFilterAsync" DefaultDateBasis="DefaultDateBasis" Current="/trades" />
 
-    <MudDataGrid T="TradeSummaryDto" @ref="_grid" ServerData="LoadAsync" RowsPerPage="25" Hover="true" Dense="true" Elevation="1"
+    <MudDataGrid T="TradeSummaryDto" @ref="_grid" ServerData="LoadAsync" RowsPerPage="25" Hover="true" Dense="true" Elevation="1" SortMode="SortMode.Single"
                  RowClassFunc="@((t, _) => t.IsDeleted ? "trade-deleted" : string.Empty)" data-testid="trades-grid">
         <Columns>
             <TemplateColumn T="TradeSummaryDto" Title="Symbol" Sortable="false">
@@ -81,6 +47,14 @@ else
                     }
                 </CellTemplate>
             </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="Tags" Sortable="false">
+                <CellTemplate>
+                    @foreach (var label in context.Item.Labels)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="@JournalFormat.LabelColor(label.Kind)" data-testid="trade-label">@label.Name</MudChip>
+                    }
+                </CellTemplate>
+            </TemplateColumn>
             <TemplateColumn T="TradeSummaryDto" Title="Direction" Sortable="false">
                 <CellTemplate>@TradeFormat.Direction(context.Item.Direction)</CellTemplate>
             </TemplateColumn>
@@ -94,10 +68,10 @@ else
                     }
                 </CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="Opened" Sortable="false">
+            <TemplateColumn T="TradeSummaryDto" Title="Opened" Sortable="true" SortBy="SortOpened">
                 <CellTemplate>@(context.Item.OpenedAtUtc is { } o ? Time.Format(o) : TradeFormat.None)</CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="Closed" Sortable="false">
+            <TemplateColumn T="TradeSummaryDto" Title="Closed" Sortable="true" SortBy="SortClosed">
                 <CellTemplate>@(context.Item.ClosedAtUtc is { } c ? Time.Format(c) : TradeFormat.None)</CellTemplate>
             </TemplateColumn>
             <TemplateColumn T="TradeSummaryDto" Title="Avg entry" Sortable="false">
@@ -113,11 +87,11 @@ else
                     </MudText>
                 </CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="P&L %" Sortable="false">
-                <CellTemplate>@TradeFormat.Percent(context.Item.Metrics.PnlPercent)</CellTemplate>
+            <TemplateColumn T="TradeSummaryDto" Title="P&L %" Sortable="true" SortBy="SortPnlPercent">
+                <CellTemplate><span data-testid="trade-pnl-percent">@TradeFormat.Percent(context.Item.Metrics.PnlPercent)</span></CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="R" Sortable="false">
-                <CellTemplate>@(context.Item.Metrics.HasFills ? TradeFormat.R(context.Item.Metrics.RMultiple, context.Item.Metrics.HasStop) : TradeFormat.None)</CellTemplate>
+            <TemplateColumn T="TradeSummaryDto" Title="R" Sortable="true" SortBy="SortR">
+                <CellTemplate><span data-testid="trade-r">@(context.Item.Metrics.HasFills ? TradeFormat.R(context.Item.Metrics.RMultiple, context.Item.Metrics.HasStop) : TradeFormat.None)</span></CellTemplate>
             </TemplateColumn>
             <TemplateColumn T="TradeSummaryDto" Title="Holding time" Sortable="false">
                 <CellTemplate>@TradeFormat.Holding(context.Item.Metrics.HoldingTime)</CellTemplate>
@@ -138,10 +112,14 @@ else
         <NoRecordsContent>
             <MudStack AlignItems="AlignItems.Center" Class="pa-6" data-testid="trades-empty">
                 <MudIcon Icon="@Icons.Material.Filled.ShowChart" Size="Size.Large" />
-                <MudText Typo="Typo.h6">@(Filtered ? "No trades match the filters" : "No trades yet")</MudText>
-                @if (!Filtered)
+                <MudText Typo="Typo.h6">@(Filter.IsFiltered ? "No trades match the filters" : "No trades yet")</MudText>
+                @if (!Filter.IsFiltered)
                 {
                     <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade-empty" />
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Outlined" OnClick="@(() => SetFilterAsync(JournalFilterModel.Empty))" data-testid="trades-clear-filters">Clear filters</MudButton>
                 }
             </MudStack>
         </NoRecordsContent>
@@ -152,24 +130,22 @@ else
 }
 
 @code {
+    // The sortable columns, matched by reference to the grid's sort definition.
+    private static readonly Func<TradeSummaryDto, object> SortOpened = t => t.OpenedAtUtc ?? t.CreatedAtUtc;
+    private static readonly Func<TradeSummaryDto, object> SortClosed = t => t.ClosedAtUtc ?? DateTimeOffset.MaxValue;
+    private static readonly Func<TradeSummaryDto, object> SortPnlPercent = t => t.Metrics.PnlPercent ?? decimal.MinValue;
+    private static readonly Func<TradeSummaryDto, object> SortR = t => t.Metrics.RMultiple ?? decimal.MinValue;
+
     private MudDataGrid<TradeSummaryDto>? _grid;
     private TradeFormOptions? _options;
-    private Guid? _portfolioId;
-    private TradeStatus? _status;
-    private string? _symbol;
-    private const string AllInstruments = "All";
-    private const string StocksOnly = "Stocks";
-    private const string OptionsOnly = "Options";
-
-    private DateRange? _range;
-    private string _instrument = AllInstruments;
     private bool _showDte;
-    private bool _showDeleted;
     private bool _busy;
 
-    private bool HasPortfolios => _options is { Portfolios.Count: > 0 };
+    protected override string BasePath => "/trades";
 
-    private bool Filtered => _portfolioId is not null || _status is not null || !string.IsNullOrWhiteSpace(_symbol) || _range?.Start is not null || _range?.End is not null || _showDeleted || _instrument != AllInstruments;
+    protected override JournalDateBasis DefaultDateBasis => JournalDateBasis.Opened;
+
+    private bool HasPortfolios => _options is { Portfolios.Count: > 0 };
 
     protected override async Task OnInitializedAsync()
     {
@@ -177,45 +153,48 @@ else
         _options = await Dispatcher.Send(new GetTradeFormOptionsQuery());
     }
 
-    private async Task<GridData<TradeSummaryDto>> LoadAsync(GridState<TradeSummaryDto> state, CancellationToken cancellationToken)
+    /// <summary>The grid's sort as a journal sort: newest opened first unless a column header says otherwise.</summary>
+    internal static JournalSort SortOf(SortDefinition<TradeSummaryDto>? sort)
     {
-        var filter = new TradeListFilter(
-            _portfolioId,
-            _status,
-            _symbol,
-            _range?.Start is { } start ? Time.StartOfLocalDayUtc(start) : null,
-            _range?.End is { } end ? Time.EndOfLocalDayUtc(end) : null,
-            _showDeleted,
-            _instrument switch
-            {
-                StocksOnly => InstrumentType.Stock,
-                OptionsOnly => InstrumentType.Option,
-                _ => null,
-            });
-        var page = await Dispatcher.Send(new ListMyTradesQuery(filter, state.Page, state.PageSize), cancellationToken);
-        return new GridData<TradeSummaryDto> { Items = page.Items, TotalItems = page.TotalCount };
+        if (sort is null)
+        {
+            return JournalSort.OpenedDesc;
+        }
+
+        var descending = sort.Descending;
+        return sort.SortFunc switch
+        {
+            var f when f == SortClosed => descending ? JournalSort.ClosedDesc : JournalSort.ClosedAsc,
+            var f when f == SortPnlPercent => descending ? JournalSort.PnlPercentDesc : JournalSort.PnlPercentAsc,
+            var f when f == SortR => descending ? JournalSort.RDesc : JournalSort.RAsc,
+            _ => descending ? JournalSort.OpenedDesc : JournalSort.OpenedAsc,
+        };
     }
 
-    private Task OnPortfolioChanged(Guid? value) => Refilter(() => _portfolioId = value);
-
-    private Task OnStatusChanged(TradeStatus? value) => Refilter(() => _status = value);
-
-    private Task OnSymbolChanged(string? value) => Refilter(() => _symbol = value);
-
-    private Task OnRangeChanged(DateRange? value) => Refilter(() => _range = value);
-
-    private Task OnInstrumentChanged(string value) => Refilter(() => _instrument = value ?? AllInstruments);
-
-    private Task OnShowDeletedChanged(bool value) => Refilter(() => _showDeleted = value);
-
-    private async Task Refilter(Action apply)
+    private async Task<GridData<TradeSummaryDto>> LoadAsync(GridState<TradeSummaryDto> state, CancellationToken cancellationToken)
     {
-        apply();
+        try
+        {
+            var filter = CurrentFilter(SortOf(state.SortDefinitions.FirstOrDefault()));
+            var page = await Dispatcher.Send(new ListMyTradesQuery(filter, state.Page, state.PageSize), cancellationToken);
+            return new GridData<TradeSummaryDto> { Items = page.Items, TotalItems = page.TotalCount };
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+            return new GridData<TradeSummaryDto> { Items = [], TotalItems = 0 };
+        }
+    }
+
+    protected override async Task OnFilterChangedAsync()
+    {
         if (_grid is not null)
         {
             await _grid.ReloadServerData();
         }
     }
+
+    private Task OnShowDeletedChanged(bool value) => SetFilterAsync(Filter with { IncludeDeleted = value });
 
     private async Task RestoreAsync(TradeSummaryDto trade)
     {
@@ -238,6 +217,6 @@ else
             _busy = false;
         }
 
-        await Refilter(() => { });
+        await OnFilterChangedAsync();
     }
 }

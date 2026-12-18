@@ -1,0 +1,227 @@
+@using TradeJournal.Application.Journal
+@using TradeJournal.Application.Trades
+@using TradeJournal.Domain.Journal
+@using TradeJournal.Domain.Trades
+@inject IDispatcher Dispatcher
+
+<MudPaper Class="pa-4 mb-4" Elevation="1" data-testid="journal-filter-bar">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="Guid?" Label="Portfolio" Value="Filter.PortfolioId" ValueChanged="@(v => Change(Filter with { PortfolioId = v }))" Clearable="true"
+                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-portfolio">
+                @foreach (var portfolio in _portfolios)
+                {
+                    <MudSelectItem T="Guid?" Value="@portfolio.Id">@portfolio.Name (@portfolio.CurrencyCode)</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudTextField T="string" Label="Symbol" Value="Filter.Symbol" ValueChanged="@(v => Change(Filter with { Symbol = v }))" Clearable="true"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" DebounceInterval="300"
+                          UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-symbol" })" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudAutocomplete T="string" Label="Setup" Value="Filter.Setup" ValueChanged="@(v => Change(Filter with { Setup = v }))" SearchFunc="SearchSetupsAsync"
+                             CoerceValue="true" Clearable="true" ResetValueOnEmptyText="true" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="@TradeText.SetupMaxLength"
+                             UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-setup" })" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudToggleGroup T="string" Value="InstrumentValue" ValueChanged="OnInstrumentChanged" SelectionMode="SelectionMode.SingleSelection" Color="Color.Primary"
+                            CheckMark="false" Size="Size.Small" data-testid="filter-instrument">
+                <MudToggleItem Value="@AllInstruments" Text="All" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-instrument-all" })" />
+                <MudToggleItem Value="@StocksOnly" Text="Stocks" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-instrument-stocks" })" />
+                <MudToggleItem Value="@OptionsOnly" Text="Options" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-instrument-options" })" />
+            </MudToggleGroup>
+        </MudItem>
+
+        <MudItem xs="6" sm="4" md="2">
+            <MudSelect T="TradeStatus?" Label="Status" Value="Filter.Status" ValueChanged="@(v => Change(Filter with { Status = v }))" Clearable="true"
+                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-status">
+                @foreach (var status in Enum.GetValues<TradeStatus>())
+                {
+                    <MudSelectItem T="TradeStatus?" Value="@status">@status</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="4" md="2">
+            <MudSelect T="TradeDirection?" Label="Direction" Value="Filter.Direction" ValueChanged="@(v => Change(Filter with { Direction = v }))" Clearable="true"
+                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-direction">
+                <MudSelectItem T="TradeDirection?" Value="@((TradeDirection?)TradeDirection.Long)">Long</MudSelectItem>
+                <MudSelectItem T="TradeDirection?" Value="@((TradeDirection?)TradeDirection.Short)">Short</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="4" md="2">
+            <MudSelect T="TradeStyle?" Label="Style" Value="Filter.Style" ValueChanged="@(v => Change(Filter with { Style = v }))" Clearable="true"
+                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-style">
+                <MudSelectItem T="TradeStyle?" Value="@((TradeStyle?)TradeStyle.Day)">Day</MudSelectItem>
+                <MudSelectItem T="TradeStyle?" Value="@((TradeStyle?)TradeStyle.Swing)">Swing</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="4" md="2">
+            <MudSelect T="TradeOutcome?" Label="Outcome" Value="Filter.Outcome" ValueChanged="@(v => Change(Filter with { Outcome = v }))" Clearable="true"
+                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-outcome">
+                <MudSelectItem T="TradeOutcome?" Value="@((TradeOutcome?)TradeOutcome.Win)">Win</MudSelectItem>
+                <MudSelectItem T="TradeOutcome?" Value="@((TradeOutcome?)TradeOutcome.Loss)">Loss</MudSelectItem>
+                <MudSelectItem T="TradeOutcome?" Value="@((TradeOutcome?)TradeOutcome.Breakeven)">Breakeven</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="4" md="2">
+            <MudSelect T="bool?" Label="Stop" Value="Filter.HasStop" ValueChanged="@(v => Change(Filter with { HasStop = v }))" Clearable="true"
+                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-stop">
+                <MudSelectItem T="bool?" Value="@((bool?)true)">Has a stop</MudSelectItem>
+                <MudSelectItem T="bool?" Value="@((bool?)false)">No stop</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="4" md="2">
+            <MudSelect T="int?" Label="Rating" Value="Filter.Rating" ValueChanged="@(v => Change(Filter with { Rating = v }))" Clearable="true"
+                       Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-rating">
+                @for (var stars = 1; stars <= 5; stars++)
+                {
+                    var value = stars;
+                    <MudSelectItem T="int?" Value="@((int?)value)">@value of 5</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="Guid" Label="Tags" MultiSelection="true" SelectedValues="Filter.TagIds" SelectedValuesChanged="@(v => Change(Filter with { TagIds = v.ToList() }))"
+                       ToStringFunc="NameOf" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" Disabled="@(Tags.Count == 0)" data-testid="filter-tags">
+                @foreach (var tag in Tags)
+                {
+                    <MudSelectItem T="Guid" Value="@tag.Id">@tag.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="Guid" Label="Mistakes" MultiSelection="true" SelectedValues="Filter.MistakeIds" SelectedValuesChanged="@(v => Change(Filter with { MistakeIds = v.ToList() }))"
+                       ToStringFunc="NameOf" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" Disabled="@(Mistakes.Count == 0)" data-testid="filter-mistakes">
+                @foreach (var mistake in Mistakes)
+                {
+                    <MudSelectItem T="Guid" Value="@mistake.Id">@mistake.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="2">
+            <MudToggleGroup T="JournalDateBasis" Value="DateBasis" ValueChanged="@(v => Change(Filter with { DateBasis = v }))" SelectionMode="SelectionMode.SingleSelection"
+                            Color="Color.Primary" CheckMark="false" Size="Size.Small" data-testid="filter-date-basis">
+                <MudToggleItem Value="JournalDateBasis.Opened" Text="Opened" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-dates-opened" })" />
+                <MudToggleItem Value="JournalDateBasis.Closed" Text="Closed" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "filter-dates-closed" })" />
+            </MudToggleGroup>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4">
+            <MudDateRangePicker Label="@(DateBasis == JournalDateBasis.Closed ? "Closed between" : "Opened between")" DateRange="Range" DateRangeChanged="OnRangeChanged"
+                                Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" DateFormat="yyyy-MM-dd" data-testid="filter-dates" />
+        </MudItem>
+
+        @if (SelectedLabels.Count > 0)
+        {
+            <MudItem xs="12">
+                @foreach (var label in SelectedLabels)
+                {
+                    <MudChip T="Guid" Value="@label.Id" Size="Size.Small" Color="@(label.Kind == LabelKind.Mistake ? Color.Warning : Color.Primary)"
+                             OnClose="@(_ => RemoveLabel(label))" data-testid="filter-label-chip">@label.Name</MudChip>
+                }
+            </MudItem>
+        }
+
+        <MudItem xs="12">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                    <MudText Typo="Typo.body2">Same filter in:</MudText>
+                    <MudButton Href="@JournalFilterQueryString.Uri("/trades", Filter)" Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.ShowChart"
+                               Disabled="@(Current == "/trades")" data-testid="view-trades">Trades</MudButton>
+                    <MudButton Href="@JournalFilterQueryString.Uri("/journal", Filter)" Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.MenuBook"
+                               Disabled="@(Current == "/journal")" data-testid="view-journal">Journal</MudButton>
+                    <MudButton Href="@JournalFilterQueryString.Uri("/stats", Filter)" Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.BarChart"
+                               Disabled="@(Current == "/stats")" data-testid="view-stats">Stats</MudButton>
+                </MudStack>
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.FilterAltOff" OnClick="ClearAsync"
+                           Disabled="@(!Filter.IsFiltered && Filter.DateBasis is null)" data-testid="filter-clear">Clear filters</MudButton>
+            </MudStack>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@code {
+    private const string AllInstruments = "All";
+    private const string StocksOnly = "Stocks";
+    private const string OptionsOnly = "Options";
+
+    private IReadOnlyList<TradePortfolioOption> _portfolios = [];
+    private IReadOnlyList<TradeLabelDto> _labels = [];
+    private IReadOnlyList<string> _setups = [];
+
+    /// <summary>The current filter.</summary>
+    [Parameter, EditorRequired]
+    public JournalFilterModel Filter { get; set; } = JournalFilterModel.Empty;
+
+    [Parameter]
+    public EventCallback<JournalFilterModel> FilterChanged { get; set; }
+
+    /// <summary>Which date the range matches when the filter doesn't say.</summary>
+    [Parameter]
+    public JournalDateBasis DefaultDateBasis { get; set; } = JournalDateBasis.Opened;
+
+    /// <summary>The page the bar sits on (<c>/trades</c>, <c>/journal</c> or <c>/stats</c>); its own view link is disabled.</summary>
+    [Parameter]
+    public string Current { get; set; } = string.Empty;
+
+    private IReadOnlyList<TradeLabelDto> Tags => _labels.Where(l => l.Kind == LabelKind.Tag).ToList();
+
+    private IReadOnlyList<TradeLabelDto> Mistakes => _labels.Where(l => l.Kind == LabelKind.Mistake).ToList();
+
+    private IReadOnlyList<TradeLabelDto> SelectedLabels =>
+        _labels.Where(l => (l.Kind == LabelKind.Tag ? Filter.TagIds : Filter.MistakeIds).Contains(l.Id)).ToList();
+
+    private JournalDateBasis DateBasis => Filter.DateBasis ?? DefaultDateBasis;
+
+    private DateRange? Range => Filter.From is null && Filter.To is null
+        ? null
+        : new DateRange(Filter.From?.ToDateTime(TimeOnly.MinValue), Filter.To?.ToDateTime(TimeOnly.MinValue));
+
+    private string InstrumentValue => Filter.Instrument switch
+    {
+        InstrumentType.Stock => StocksOnly,
+        InstrumentType.Option => OptionsOnly,
+        _ => AllInstruments,
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var options = await Dispatcher.Send(new GetTradeFormOptionsQuery());
+        _portfolios = options.Portfolios;
+        _labels = await Dispatcher.Send(new ListMyLabelsQuery());
+        _setups = await Dispatcher.Send(new ListMySetupsQuery());
+    }
+
+    private string NameOf(Guid id) => _labels.FirstOrDefault(l => l.Id == id)?.Name ?? string.Empty;
+
+    private Task<IEnumerable<string>> SearchSetupsAsync(string? text, CancellationToken cancellationToken) =>
+        Task.FromResult(string.IsNullOrWhiteSpace(text)
+            ? _setups
+            : _setups.Where(s => s.Contains(text.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    private Task OnInstrumentChanged(string? value) => Change(Filter with
+    {
+        Instrument = value switch
+        {
+            StocksOnly => InstrumentType.Stock,
+            OptionsOnly => InstrumentType.Option,
+            _ => null,
+        },
+    });
+
+    private Task OnRangeChanged(DateRange? range) => Change(Filter with
+    {
+        From = range?.Start is { } start ? DateOnly.FromDateTime(start) : null,
+        To = range?.End is { } end ? DateOnly.FromDateTime(end) : null,
+    });
+
+    private Task RemoveLabel(TradeLabelDto label) => label.Kind == LabelKind.Tag
+        ? Change(Filter with { TagIds = Filter.TagIds.Where(id => id != label.Id).ToList() })
+        : Change(Filter with { MistakeIds = Filter.MistakeIds.Where(id => id != label.Id).ToList() });
+
+    private Task ClearAsync() => Change(JournalFilterModel.Empty);
+
+    private Task Change(JournalFilterModel value) => value.SameAs(Filter) ? Task.CompletedTask : FilterChanged.InvokeAsync(value);
+}

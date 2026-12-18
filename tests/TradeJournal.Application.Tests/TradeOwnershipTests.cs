@@ -1,5 +1,6 @@
 using TradeJournal.Application.Exceptions;
 using TradeJournal.Application.Tests.Support;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Trades;
 using TradeJournal.Domain.Trades;
 
@@ -29,7 +30,7 @@ public sealed class TradeOwnershipTests
         app.Trades.Seed(deleted);
         var v = trade.Version;
 
-        (await app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter(null, null, null, null, null, true)))).Items.Should().BeEmpty();
+        (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter(IncludeDeleted: true)))).Items.Should().BeEmpty();
 
         var attempts = new Func<Task>[]
         {
@@ -75,7 +76,7 @@ public sealed class TradeOwnershipTests
     {
         var app = new AppHarness(FakeCurrentUser.Anonymous);
 
-        await FluentActions.Awaiting(() => app.Dispatcher.Send(new ListMyTradesQuery(new TradeListFilter(null, null, null, null, null, false))))
+        await FluentActions.Awaiting(() => app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter())))
             .Should().ThrowAsync<ForbiddenException>();
     }
 }

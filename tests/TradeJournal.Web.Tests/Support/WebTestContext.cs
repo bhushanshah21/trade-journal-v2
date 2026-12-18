@@ -2,6 +2,7 @@ using MudBlazor.Services;
 using TradeJournal.Application;
 using TradeJournal.Application.Abstractions;
 using TradeJournal.Application.Auditing;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Portfolios;
 using TradeJournal.Application.Preferences;
 using TradeJournal.Application.Settings;
@@ -28,6 +29,8 @@ public abstract class WebTestContext : BunitContext, IAsyncLifetime
         Services.AddSingleton<IUserAdminService>(new NoUsers());
         Services.AddSingleton<IPortfolioRepository>(Portfolios);
         Services.AddSingleton<ITradeRepository>(Trades);
+        Labels = new InMemoryLabels(Trades);
+        Services.AddSingleton<ITradeLabelRepository>(Labels);
         Services.AddSingleton<IDateTimeProvider>(Clock);
         Services.AddSingleton<IMoneyFieldCatalog>(new ReflectionMoneyFieldCatalog([typeof(WebTestContext).Assembly]));
         Services.AddScoped<BrowserTime>();
@@ -45,6 +48,8 @@ public abstract class WebTestContext : BunitContext, IAsyncLifetime
     protected InMemoryPortfolios Portfolios { get; } = new();
 
     protected InMemoryTrades Trades { get; } = new();
+
+    protected InMemoryLabels Labels { get; }
 
     protected FakeClock Clock { get; } = new();
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using TradeJournal.Domain.Auditing;
 using TradeJournal.Domain.Common;
+using TradeJournal.Domain.Journal;
 
 namespace TradeJournal.Domain.Trades;
 
@@ -25,9 +26,18 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
     public const string StockReasonMessage = "Expired, exercised and assigned are only for options.";
     public const string UseCloseAsExpiredMessage = "Use Close as expired to record an option expiring.";
 
+    /// <summary>The most tags and mistakes, together, that one trade can have.</summary>
+    public const int MaxLabels = 20;
+
+    public const string TooManyLabelsMessage = "A trade can have up to 20 tags and mistakes.";
+    public const string DuplicateLabelMessage = "Each tag or mistake can only be on a trade once.";
+    public const string LabelOwnerMessage = "A trade can only use its owner's tags and mistakes.";
+
     private readonly List<TradeFill> _fills = [];
     private readonly List<TradeStop> _stops = [];
     private readonly List<TradeTarget> _targets = [];
+    private readonly List<TradeLabelLink> _labelLinks = [];
+    private readonly List<TradeScreenshot> _screenshots = [];
 
     private Trade()
     {
@@ -169,6 +179,15 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     /// <summary>Targets by number.</summary>
     public IReadOnlyList<TradeTarget> Targets => _targets.OrderBy(t => t.Number).ToList();
+
+    /// <summary>The trade's tags and mistakes, as links to the owner's labels.</summary>
+    public IReadOnlyList<TradeLabelLink> LabelLinks => _labelLinks.ToList();
+
+    /// <summary>The ids of the trade's tags and mistakes.</summary>
+    public IReadOnlyList<Guid> LabelIds => _labelLinks.Select(l => l.LabelId).ToList();
+
+    /// <summary>Screenshot metadata in the trade's order (the bytes are stored apart).</summary>
+    public IReadOnlyList<TradeScreenshot> Screenshots => _screenshots.OrderBy(s => s.Sequence).ToList();
 
     public TradeStop? InitialStop => _stops.FirstOrDefault(s => s.IsInitial);
 
@@ -454,6 +473,141 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     /// <summary>The number of target rows the form shows and accepts: max(the admin setting, the rows in use).</summary>
     public int AllowedTargetRows(int setting) => Math.Min(TradeTarget.MaxNumber, Math.Max(setting, TargetRowsInUse));
+
+    // ------------------------------------------------------------------ tags and mistakes
+
+    /// <summary>
+    /// Replaces the trade's tags and mistakes with <paramref name="labels"/>: they must belong to the trade's owner, at most
+    /// <see cref="MaxLabels"/> in total, each once. Only real changes add or remove links, so only they are audited.
+    /// </summary>
+    /// <returns>True when anything changed.</returns>
+    public bool SetLabels(IReadOnlyCollection<TradeLabel> labels, DateTimeOffset nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        EnsureNotDeleted();
+        if (labels.Any(l => l is null || l.OwnerUserId != OwnerUserId))
+        {
+            throw new DomainException(LabelOwnerMessage);
+        }
+
+        if (labels.Select(l => l.Id).Distinct().Count() != labels.Count)
+        {
+            throw new DomainException(DuplicateLabelMessage);
+        }
+
+        if (labels.Count > MaxLabels)
+        {
+            throw new DomainException(TooManyLabelsMessage);
+        }
+
+        var wanted = labels.Select(l => l.Id).ToHashSet();
+        var removed = _labelLinks.RemoveAll(l => !wanted.Contains(l.LabelId));
+        var existing = _labelLinks.Select(l => l.LabelId).ToHashSet();
+        var added = 0;
+        foreach (var label in labels.Where(l => !existing.Contains(l.Id)))
+        {
+            _labelLinks.Add(new TradeLabelLink(this, label, nowUtc));
+            added++;
+        }
+
+        if (removed == 0 && added == 0)
+        {
+            return false;
+        }
+
+        Touch(nowUtc);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ screenshots
+
+    /// <summary>
+    /// Adds a screenshot's metadata at the end of the order: at most <see cref="TradeScreenshot.MaxPerTrade"/> per trade,
+    /// 1 byte to 5 MB, with the SHA-256 of its bytes. The caller stores the bytes as a <see cref="TradeScreenshotContent"/>
+    /// in the same unit of work.
+    /// </summary>
+    public TradeScreenshot AddScreenshot(ScreenshotFormat format, long sizeBytes, string sha256, ScreenshotCaption? caption, DateTimeOffset nowUtc)
+    {
+        EnsureNotDeleted();
+        if (!Enum.IsDefined(format))
+        {
+            throw new DomainException(TradeScreenshot.WrongFormatMessage);
+        }
+
+        if (sizeBytes < 1)
+        {
+            throw new DomainException(TradeScreenshot.EmptyMessage);
+        }
+
+        if (sizeBytes > TradeScreenshot.MaxSizeBytes)
+        {
+            throw new DomainException(TradeScreenshot.TooBigMessage);
+        }
+
+        if (!TradeScreenshot.IsSha256Hex(sha256))
+        {
+            throw new DomainException("A screenshot needs the SHA-256 of its bytes.");
+        }
+
+        if (_screenshots.Count >= TradeScreenshot.MaxPerTrade)
+        {
+            throw new DomainException(TradeScreenshot.TooManyMessage);
+        }
+
+        var screenshot = new TradeScreenshot(this, _screenshots.Count, format, (int)sizeBytes, sha256, caption?.Value, nowUtc);
+        _screenshots.Add(screenshot);
+        Touch(nowUtc);
+        return screenshot;
+    }
+
+    /// <summary>Sets or clears a screenshot's caption.</summary>
+    /// <returns>True when the caption changed.</returns>
+    public bool EditScreenshotCaption(Guid screenshotId, ScreenshotCaption? caption, DateTimeOffset nowUtc)
+    {
+        EnsureNotDeleted();
+        if (!FindScreenshot(screenshotId).SetCaption(caption?.Value))
+        {
+            return false;
+        }
+
+        Touch(nowUtc);
+        return true;
+    }
+
+    /// <summary>Removes a screenshot's metadata (the database deletes its bytes with it); the rest close the gap in the order.</summary>
+    public void RemoveScreenshot(Guid screenshotId, DateTimeOffset nowUtc)
+    {
+        EnsureNotDeleted();
+        var screenshot = FindScreenshot(screenshotId);
+        var remaining = Screenshots.Where(s => s.Id != screenshotId).ToList();
+        _screenshots.Remove(screenshot);
+        Renumber(remaining);
+        Touch(nowUtc);
+    }
+
+    /// <summary>Moves a screenshot to <paramref name="newIndex"/> (from 0) in the trade's order.</summary>
+    /// <returns>True when the order changed.</returns>
+    public bool MoveScreenshot(Guid screenshotId, int newIndex, DateTimeOffset nowUtc)
+    {
+        EnsureNotDeleted();
+        var screenshot = FindScreenshot(screenshotId);
+        if (newIndex < 0 || newIndex >= _screenshots.Count)
+        {
+            throw new DomainException("That position is outside this trade's screenshots.");
+        }
+
+        var ordered = Screenshots.Where(s => s.Id != screenshotId).ToList();
+        ordered.Insert(newIndex, screenshot);
+        if (!Renumber(ordered))
+        {
+            return false;
+        }
+
+        Touch(nowUtc);
+        return true;
+    }
+
+    public bool HasScreenshot(Guid screenshotId) => _screenshots.Any(s => s.Id == screenshotId);
 
     // ------------------------------------------------------------------ contract
 
@@ -768,6 +922,20 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
 
     private TradeFill FindFill(Guid fillId) =>
         _fills.FirstOrDefault(f => f.Id == fillId) ?? throw new DomainException("This fill no longer exists.");
+
+    private TradeScreenshot FindScreenshot(Guid screenshotId) =>
+        _screenshots.FirstOrDefault(s => s.Id == screenshotId) ?? throw new DomainException(TradeScreenshot.NotFoundMessage);
+
+    private static bool Renumber(IReadOnlyList<TradeScreenshot> ordered)
+    {
+        var changed = false;
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            changed |= ordered[i].SetSequence(i);
+        }
+
+        return changed;
+    }
 
     private int NextFillSequence() => _fills.Count == 0 ? 1 : _fills.Max(f => f.Sequence) + 1;
 

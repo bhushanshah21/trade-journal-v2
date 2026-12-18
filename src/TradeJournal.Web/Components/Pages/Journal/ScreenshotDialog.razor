@@ -1,0 +1,27 @@
+<MudDialog data-testid="screenshot-dialog">
+    <DialogContent>
+        <MudImage Src="@Url" Alt="@(Caption ?? "Screenshot")" Fluid="true" ObjectFit="ObjectFit.Contain"
+                  UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "screenshot-full" })" />
+        @if (Caption is not null)
+        {
+            <MudText Typo="Typo.body2" Class="mt-2">@Caption</MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" data-testid="screenshot-dialog-close">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance? MudDialog { get; set; }
+
+    /// <summary>The screenshot endpoint's address for the image.</summary>
+    [Parameter]
+    public string Url { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Caption { get; set; }
+
+    private void Close() => MudDialog?.Close();
+}

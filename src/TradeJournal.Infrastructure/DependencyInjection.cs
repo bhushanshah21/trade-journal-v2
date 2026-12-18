@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TradeJournal.Application.Abstractions;
 using TradeJournal.Application.Auditing;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Portfolios;
 using TradeJournal.Application.Preferences;
 using TradeJournal.Application.Settings;
@@ -78,6 +79,7 @@ public static class DependencyInjection
         services.AddScoped<IUserPreferencesRepository, UserPreferencesRepository>();
         services.AddScoped<IPortfolioRepository, PortfolioRepository>();
         services.AddScoped<ITradeRepository, TradeRepository>();
+        services.AddScoped<ITradeLabelRepository, TradeLabelRepository>();
         services.AddScoped<IAuditQueryService, AuditQueryService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<IUserAccessReader, UserAccessReader>();

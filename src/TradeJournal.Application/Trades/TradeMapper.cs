@@ -1,7 +1,9 @@
 using TradeJournal.Application.Abstractions;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Portfolios;
 using TradeJournal.Application.Preferences;
 using TradeJournal.Application.Settings;
+using TradeJournal.Domain.Journal;
 using TradeJournal.Domain.Portfolios;
 using TradeJournal.Domain.Settings;
 using TradeJournal.Domain.Trades;
@@ -18,13 +20,19 @@ public sealed class TradeMapper(
     IUserPreferencesRepository preferences,
     IPortfolioRepository portfolios,
     IAppSettingsRepository settings,
+    ITradeLabelRepository labels,
     IDateTimeProvider clock)
 {
+    public const int NotesExcerptLines = 3;
+
+    public const int NotesExcerptLength = 280;
+
     public async Task<IReadOnlyList<TradeSummaryDto>> ToSummariesAsync(IReadOnlyList<Trade> trades, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(trades);
         var hide = await AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
         var owned = await PortfoliosAsync(cancellationToken).ConfigureAwait(false);
+        var labelsById = await LabelsAsync(trades, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         return trades.Select(t =>
         {
@@ -54,7 +62,12 @@ public sealed class TradeMapper(
                 t.ExpirationDate,
                 t.Multiplier,
                 option.DaysToExpiration,
-                option.PastExpiration);
+                option.PastExpiration)
+            {
+                Labels = LabelsOf(t, labelsById),
+                Screenshots = t.Screenshots.Select(ScreenshotDto.From).ToList(),
+                ScreenshotsDeferred = hide,
+            };
         }).ToList();
     }
 
@@ -63,6 +76,7 @@ public sealed class TradeMapper(
         ArgumentNullException.ThrowIfNull(trade);
         var hide = await AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
         var owned = await PortfoliosAsync(cancellationToken).ConfigureAwait(false);
+        var labelsById = await LabelsAsync([trade], cancellationToken).ConfigureAwait(false);
         var setting = await TargetCountAsync(settings, cancellationToken).ConfigureAwait(false);
         var portfolio = owned.GetValueOrDefault(trade.PortfolioId);
         var now = clock.UtcNow;
@@ -113,7 +127,71 @@ public sealed class TradeMapper(
             trade.Multiplier,
             option.DaysToExpiration,
             option.PastExpiration,
-            option.CanCloseAsExpired);
+            option.CanCloseAsExpired)
+        {
+            Labels = LabelsOf(trade, labelsById),
+            Screenshots = trade.Screenshots.Select(ScreenshotDto.From).ToList(),
+            ScreenshotsDeferred = hide,
+        };
+    }
+
+    public async Task<IReadOnlyList<JournalCardDto>> ToCardsAsync(IReadOnlyList<Trade> trades, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(trades);
+        var hide = await AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
+        var owned = await PortfoliosAsync(cancellationToken).ConfigureAwait(false);
+        var labelsById = await LabelsAsync(trades, cancellationToken).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        return trades.Select(t =>
+        {
+            var portfolio = owned.GetValueOrDefault(t.PortfolioId);
+            var metrics = TradeCalculator.Calculate(t, portfolio?.StartingBalance, now);
+            var screenshots = t.Screenshots;
+            return new JournalCardDto(
+                t.Id,
+                t.PortfolioId,
+                portfolio?.Name ?? string.Empty,
+                portfolio?.CurrencyCode ?? Currency.Default.Code,
+                t.Instrument,
+                t.DisplayName,
+                t.Direction,
+                t.Style,
+                t.Status,
+                t.Setup,
+                LabelsOf(t, labelsById),
+                t.Rating,
+                metrics.RMultiple,
+                metrics.PnlPercent,
+                hide || !metrics.HasFills ? null : metrics.NetPnl,
+                NotesExcerpt(t.Notes),
+                screenshots.Count == 0 ? null : ScreenshotDto.From(screenshots[0]),
+                screenshots.Count,
+                hide,
+                hide,
+                t.CreatedAtUtc,
+                t.OpenedAtUtc,
+                t.ClosedAtUtc,
+                t.IsDeleted);
+        }).ToList();
+    }
+
+    /// <summary>The first lines of the notes for a card: at most <see cref="NotesExcerptLines"/> lines and <see cref="NotesExcerptLength"/> characters.</summary>
+    public static string? NotesExcerpt(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(notes))
+        {
+            return null;
+        }
+
+        var lines = notes.Trim().ReplaceLineEndings("\n").Split('\n');
+        var excerpt = string.Join('\n', lines.Take(NotesExcerptLines)).TrimEnd();
+        var cut = excerpt.Length > NotesExcerptLength || lines.Length > NotesExcerptLines;
+        if (excerpt.Length > NotesExcerptLength)
+        {
+            excerpt = excerpt[..NotesExcerptLength].TrimEnd();
+        }
+
+        return cut ? excerpt + "\u2026" : excerpt;
     }
 
     /// <summary>The signed-in user's hide-$ setting. Fails closed: with no known user, amounts are hidden.</summary>
@@ -167,6 +245,29 @@ public sealed class TradeMapper(
                     trade.IsPastExpiration(nowUtc),
                     trade.Status == TradeStatus.Open && trade.ExpirationDate is { } expiration && TradeStyleRule.MarketDate(nowUtc) >= expiration)
                 : default;
+    }
+
+    /// <summary>The trade's labels, tags first then mistakes, each by name.</summary>
+    private static List<LabelDto> LabelsOf(Trade trade, Dictionary<Guid, TradeLabel> labelsById) =>
+        trade.LabelIds
+            .Select(labelsById.GetValueOrDefault)
+            .OfType<TradeLabel>()
+            .OrderBy(l => l.Kind)
+            .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(l => new LabelDto(l.Id, l.Kind, l.Name))
+            .ToList();
+
+    /// <summary>The signed-in user's labels used by these trades, read once.</summary>
+    private async Task<Dictionary<Guid, TradeLabel>> LabelsAsync(IReadOnlyList<Trade> trades, CancellationToken cancellationToken)
+    {
+        var ids = trades.SelectMany(t => t.LabelIds).Distinct().ToList();
+        if (ids.Count == 0 || currentUser.UserId is not { } userId)
+        {
+            return [];
+        }
+
+        var found = await labels.GetForOwnerAsync(ids, userId, cancellationToken).ConfigureAwait(false);
+        return found.ToDictionary(l => l.Id);
     }
 
     private async Task<Dictionary<Guid, Portfolio>> PortfoliosAsync(CancellationToken cancellationToken)

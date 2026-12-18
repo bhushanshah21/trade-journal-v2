@@ -263,6 +263,160 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_log", "audit");
                 });
 
+            modelBuilder.Entity("TradeJournal.Domain.Journal.TradeLabel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("normalized_name");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_trade_labels");
+
+                    b.HasIndex("OwnerUserId", "Kind", "NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("ux_trade_labels_owner_kind_name");
+
+                    b.ToTable("trade_labels", (string)null);
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Journal.TradeLabelLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("LabelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("label_id");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<Guid>("TradeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trade_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_trade_label_links");
+
+                    b.HasIndex("LabelId")
+                        .HasDatabaseName("ix_trade_label_links_label_id");
+
+                    b.HasIndex("TradeId", "LabelId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_trade_label_links_trade_id_label_id");
+
+                    b.ToTable("trade_label_links", (string)null);
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Journal.TradeScreenshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Caption")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("caption");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("format");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<short>("Sequence")
+                        .HasColumnType("smallint")
+                        .HasColumnName("sequence");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("character(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("integer")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<Guid>("TradeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trade_id");
+
+                    b.Property<DateTimeOffset>("UploadedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_trade_screenshots");
+
+                    b.HasIndex("TradeId", "Sequence")
+                        .HasDatabaseName("ix_trade_screenshots_trade_id_sequence");
+
+                    b.ToTable("trade_screenshots", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_trade_screenshots_sequence_range", "sequence BETWEEN 0 AND 9");
+
+                            t.HasCheckConstraint("ck_trade_screenshots_size_bytes_range", "size_bytes BETWEEN 1 AND 5242880");
+                        });
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Journal.TradeScreenshotContent", b =>
+                {
+                    b.Property<Guid>("ScreenshotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("screenshot_id");
+
+                    b.Property<byte[]>("Bytes")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("bytes");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.HasKey("ScreenshotId")
+                        .HasName("pk_trade_screenshot_contents");
+
+                    b.ToTable("trade_screenshot_contents", (string)null);
+                });
+
             modelBuilder.Entity("TradeJournal.Domain.Portfolios.Portfolio", b =>
                 {
                     b.Property<Guid>("Id")
@@ -491,12 +645,18 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                     b.HasIndex("PortfolioId")
                         .HasDatabaseName("ix_trades_portfolio_id");
 
+                    b.HasIndex("OwnerUserId", "ClosedAtUtc")
+                        .HasDatabaseName("ix_trades_owner_user_id_closed_at_utc");
+
                     b.HasIndex("OwnerUserId", "ExpirationDate")
                         .HasDatabaseName("ix_trades_owner_user_id_expiration_date")
                         .HasFilter("instrument = 'Option'");
 
                     b.HasIndex("OwnerUserId", "Instrument")
                         .HasDatabaseName("ix_trades_owner_user_id_instrument");
+
+                    b.HasIndex("OwnerUserId", "OpenedAtUtc")
+                        .HasDatabaseName("ix_trades_owner_user_id_opened_at_utc");
 
                     b.HasIndex("OwnerUserId", "PortfolioId")
                         .HasDatabaseName("ix_trades_owner_user_id_portfolio_id");
@@ -836,6 +996,53 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_user_tokens_users_user_id");
                 });
 
+            modelBuilder.Entity("TradeJournal.Domain.Journal.TradeLabel", b =>
+                {
+                    b.HasOne("TradeJournal.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_trade_labels_users_owner_user_id");
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Journal.TradeLabelLink", b =>
+                {
+                    b.HasOne("TradeJournal.Domain.Journal.TradeLabel", null)
+                        .WithMany()
+                        .HasForeignKey("LabelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_trade_label_links_trade_labels_label_id");
+
+                    b.HasOne("TradeJournal.Domain.Trades.Trade", null)
+                        .WithMany("LabelLinks")
+                        .HasForeignKey("TradeId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_trade_label_links_trades_trade_id");
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Journal.TradeScreenshot", b =>
+                {
+                    b.HasOne("TradeJournal.Domain.Trades.Trade", null)
+                        .WithMany("Screenshots")
+                        .HasForeignKey("TradeId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_trade_screenshots_trades_trade_id");
+                });
+
+            modelBuilder.Entity("TradeJournal.Domain.Journal.TradeScreenshotContent", b =>
+                {
+                    b.HasOne("TradeJournal.Domain.Journal.TradeScreenshot", null)
+                        .WithOne()
+                        .HasForeignKey("TradeJournal.Domain.Journal.TradeScreenshotContent", "ScreenshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_trade_screenshot_contents_trade_screenshots_screenshot_id");
+                });
+
             modelBuilder.Entity("TradeJournal.Domain.Portfolios.Portfolio", b =>
                 {
                     b.HasOne("TradeJournal.Infrastructure.Identity.AppUser", null)
@@ -906,6 +1113,10 @@ namespace TradeJournal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TradeJournal.Domain.Trades.Trade", b =>
                 {
                     b.Navigation("Fills");
+
+                    b.Navigation("LabelLinks");
+
+                    b.Navigation("Screenshots");
 
                     b.Navigation("Stops");
 

@@ -1,0 +1,65 @@
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Journal
+@using TradeJournal.Domain.Journal
+@inject IDispatcher Dispatcher
+
+<MudDialog data-testid="label-rename-dialog">
+    <DialogContent>
+        <MudTextField T="string" @bind-Value="_name" Label="Name" Variant="Variant.Outlined" MaxLength="@LabelName.MaxLength" AutoFocus="true"
+                      Error="@(_error is not null)" ErrorText="@_error" HelperText="@($"Every trade with this {JournalMessages.KindName(Kind)} shows the new name.")"
+                      UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "label-name" })" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" data-testid="cancel-label">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-testid="save-label">Rename</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private string _name = string.Empty;
+    private string? _error;
+    private bool _saving;
+
+    [CascadingParameter]
+    private IMudDialogInstance? MudDialog { get; set; }
+
+    [Parameter]
+    public Guid LabelId { get; set; }
+
+    [Parameter]
+    public LabelKind Kind { get; set; }
+
+    [Parameter]
+    public string Name { get; set; } = string.Empty;
+
+    protected override void OnInitialized() => _name = Name;
+
+    private void Cancel() => MudDialog?.Cancel();
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+        try
+        {
+            await Dispatcher.Send(new RenameLabelCommand(LabelId, _name));
+            MudDialog?.Close(DialogResult.Ok($"Renamed to {_name.Trim()}."));
+        }
+        catch (RequestValidationException ex)
+        {
+            _error = string.Join(" ", ex.Errors.SelectMany(e => e.Value));
+        }
+        catch (NotFoundException ex)
+        {
+            MudDialog?.Close(DialogResult.Ok(ex.Message));
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

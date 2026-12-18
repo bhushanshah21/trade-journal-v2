@@ -5,6 +5,7 @@ using TradeJournal.Application.Exceptions;
 using TradeJournal.Application.Messaging;
 using TradeJournal.Application.Portfolios;
 using TradeJournal.Application.Preferences;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Trades;
 using TradeJournal.Domain.Auditing;
 using TradeJournal.Domain.Trades;
@@ -232,7 +233,7 @@ public sealed class TradeLifecycleTests(PostgresFixture fixture)
         var dto = await SendAsync(host, owner, new GetMyTradeQuery(id));
         var auditBefore = (await TradeAuditAsync(host)).Count;
 
-        (await SendAsync(host, admin, new ListMyTradesQuery(new TradeListFilter(null, null, null, null, null, true)))).Items.Should().BeEmpty();
+        (await SendAsync(host, admin, new ListMyTradesQuery(new JournalFilter(IncludeDeleted: true)))).Items.Should().BeEmpty();
         var attempts = new Func<Task>[]
         {
             () => SendAsync(host, admin, new GetMyTradeQuery(id)),
@@ -338,12 +339,12 @@ public sealed class TradeLifecycleTests(PostgresFixture fixture)
         await using var scope = host.Scope(TestHost.Principal(a.Id, a.Email!, Roles.User));
         var repo = scope.ServiceProvider.GetRequiredService<ITradeRepository>();
 
-        var open = await repo.ListForOwnerAsync(a.Id, new TradeListFilter(null, TradeStatus.Open, "ms", null, null, false), 0, 10, default);
+        var open = await repo.ListForOwnerAsync(a.Id, new JournalFilter(Status: TradeStatus.Open, Symbol: "ms"), 0, 10, default);
         open.Items.Select(t => t.Id).Should().Equal(newer, older);
         open.Items.Should().OnlyContain(t => t.Fills.Count == 1);
-        (await repo.ListForOwnerAsync(a.Id, new TradeListFilter(null, null, null, T0.AddHours(12), T0.AddDays(2), false), 0, 10, default))
+        (await repo.ListForOwnerAsync(a.Id, new JournalFilter(FromUtc: T0.AddHours(12), ToUtc: T0.AddDays(2)), 0, 10, default))
             .Items.Select(t => t.Id).Should().Equal(newer);
-        var page = await repo.ListForOwnerAsync(a.Id, new TradeListFilter(aPortfolio, null, null, null, null, false), 1, 2, default);
+        var page = await repo.ListForOwnerAsync(a.Id, new JournalFilter(PortfolioId: aPortfolio), 1, 2, default);
         page.TotalCount.Should().Be(3);
         page.Items.Should().ContainSingle();
         (await repo.GetForOwnerAsync(older, b.Id, true, default)).Should().BeNull();

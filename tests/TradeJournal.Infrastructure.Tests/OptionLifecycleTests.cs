@@ -7,6 +7,7 @@ using TradeJournal.Application.Exceptions;
 using TradeJournal.Application.Messaging;
 using TradeJournal.Application.Portfolios;
 using TradeJournal.Application.Preferences;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Trades;
 using TradeJournal.Domain.Auditing;
 using TradeJournal.Domain.Trades;
@@ -236,14 +237,14 @@ public sealed class OptionLifecycleTests(PostgresFixture fixture)
         await using var scope = host.Scope(TestHost.Principal(owner.Id, owner.Email!, Roles.User));
         var repo = scope.ServiceProvider.GetRequiredService<ITradeRepository>();
 
-        var first = await repo.ListForOwnerAsync(owner.Id, new TradeListFilter(Instrument: InstrumentType.Option), 0, 2, default);
+        var first = await repo.ListForOwnerAsync(owner.Id, new JournalFilter(Instrument: InstrumentType.Option), 0, 2, default);
         first.TotalCount.Should().Be(3);
         first.Items.Select(t => t.Id).Should().Equal(calls[2], calls[1]);
         first.Items.Should().OnlyContain(t => t.IsOption && t.Fills.Count == 1);
-        (await repo.ListForOwnerAsync(owner.Id, new TradeListFilter(Instrument: InstrumentType.Option), 1, 2, default)).Items.Select(t => t.Id).Should().Equal(calls[0]);
-        (await repo.ListForOwnerAsync(owner.Id, new TradeListFilter(Instrument: InstrumentType.Stock), 0, 10, default)).Items.Should().ContainSingle().Which.Symbol.Should().Be("MSFT");
+        (await repo.ListForOwnerAsync(owner.Id, new JournalFilter(Instrument: InstrumentType.Option), 1, 2, default)).Items.Select(t => t.Id).Should().Equal(calls[0]);
+        (await repo.ListForOwnerAsync(owner.Id, new JournalFilter(Instrument: InstrumentType.Stock), 0, 10, default)).Items.Should().ContainSingle().Which.Symbol.Should().Be("MSFT");
 
-        var rows = (await SendAsync(host, owner, new ListMyTradesQuery(new TradeListFilter(Instrument: InstrumentType.Option)))).Items;
+        var rows = (await SendAsync(host, owner, new ListMyTradesQuery(new JournalFilter(Instrument: InstrumentType.Option)))).Items;
         rows.Should().HaveCount(3).And.OnlyContain(r => r.ContractLabel == "AAPL 15 Jan 2027 200 C");
     }
 

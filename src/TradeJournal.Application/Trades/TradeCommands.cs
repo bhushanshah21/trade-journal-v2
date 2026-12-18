@@ -1,6 +1,7 @@
 using FluentValidation;
 using TradeJournal.Application.Abstractions;
 using TradeJournal.Application.Exceptions;
+using TradeJournal.Application.Journal;
 using TradeJournal.Application.Messaging;
 using TradeJournal.Application.Portfolios;
 using TradeJournal.Application.Settings;
@@ -27,13 +28,16 @@ public sealed record CreateTradeCommand(
     int? Rating,
     FirstFillInput? FirstFill,
     InstrumentType Instrument = InstrumentType.Stock,
-    OptionContractInput? Contract = null) : IRequest<Guid>;
+    OptionContractInput? Contract = null,
+    IReadOnlyList<string>? TagNames = null,
+    IReadOnlyList<string>? MistakeNames = null) : IRequest<Guid>;
 
 public sealed class CreateTradeValidator : AbstractValidator<CreateTradeCommand>
 {
     public CreateTradeValidator(IDateTimeProvider clock)
     {
         RuleFor(c => c.PortfolioId).NotEmpty().WithMessage(TradeMessages.ChoosePortfolio);
+        LabelRules.Names(this, c => c.TagNames, c => c.MistakeNames);
         TradeRules.Symbol(RuleFor(c => c.Symbol));
         RuleFor(c => c.Direction).IsInEnum();
         RuleFor(c => c.Style).IsInEnum();
@@ -73,6 +77,7 @@ public sealed class CreateTradeHandler(
     ICurrentUser currentUser,
     IPortfolioRepository portfolios,
     ITradeRepository trades,
+    ITradeLabelRepository labels,
     IAppSettingsRepository settings,
     TradeMapper mapper,
     IDateTimeProvider clock) : IRequestHandler<CreateTradeCommand, Guid>
@@ -123,7 +128,11 @@ public sealed class CreateTradeHandler(
 
         TradeRules.OnField(TradeRules.TargetsField, () => trade.SetTargets(TradeRules.ToInputs(request.Targets), setting, now));
 
+        var (all, created) = await LabelRules.ResolveAsync(labels, owner, request.TagNames, request.MistakeNames, now, cancellationToken).ConfigureAwait(false);
+        TradeRules.Domain(() => trade.SetLabels(all, now), hidden);
+
         trades.Add(trade);
+        trades.AddLabels(created);
         await trades.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return trade.Id;
     }
