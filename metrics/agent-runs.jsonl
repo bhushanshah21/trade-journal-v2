@@ -26,4 +26,5 @@
 {"type":"intervention","ts":"2026-12-15T03:21:32.069Z","feature":"options","reason":"plan approved"}
 {"type":"request","ts":"2026-12-18T00:02:14.102Z","feature":"journal","reason":"Plan journal views and stats: browse and filter trades, P&L, win rate and R stats, tags, mistakes and screenshots"}
 {"type":"intervention","ts":"2026-12-18T16:59:30.516Z","feature":"journal","reason":"plan approved"}
+{"type":"request","ts":"2026-12-18T19:57:15.482Z","feature":"pnl-calendar","reason":"Plan the P&L calendar: a month view of daily results"}
 {"type":"request","ts":"2026-12-18T19:54:11.523Z","feature":"dashboard","reason":"Plan the dashboard: a summary page across portfolios"}
