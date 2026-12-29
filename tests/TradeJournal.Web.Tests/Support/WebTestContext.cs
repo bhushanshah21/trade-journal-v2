@@ -15,6 +15,12 @@ namespace TradeJournal.Web.Tests.Support;
 /// <summary>bUnit context with MudBlazor and the real Application pipeline over in-memory fakes.</summary>
 public abstract class WebTestContext : BunitContext, IAsyncLifetime
 {
+    /// <summary>
+    /// The default of 1 second is too short while the test classes start up in parallel: a wait can end before its condition was
+    /// checked even once. A wait still returns as soon as its condition holds, so this only matters when it doesn't.
+    /// </summary>
+    static WebTestContext() => DefaultWaitTimeout = TimeSpan.FromSeconds(15);
+
     protected WebTestContext(params string[] roles)
     {
         UserId = Guid.NewGuid();
