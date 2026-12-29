@@ -78,4 +78,18 @@ public sealed class NavMenuTests : BunitContext, IAsyncLifetime
         hrefs.IndexOf("/trades").Should().BeLessThan(hrefs.IndexOf("/journal"));
         hrefs.IndexOf("/journal").Should().BeLessThan(hrefs.IndexOf("/stats"));
     }
+
+    [Fact]
+    public void The_first_item_is_the_dashboard_at_the_home_address()
+    {
+        var auth = AddAuthorization();
+        auth.SetAuthorized("user@example.com");
+        auth.SetRoles(Roles.User);
+
+        var cut = Render<NavMenu>();
+
+        var first = cut.FindAll("a")[0];
+        first.GetAttribute("href").Should().Be("/");
+        first.TextContent.Trim().Should().Be("Dashboard");
+    }
 }

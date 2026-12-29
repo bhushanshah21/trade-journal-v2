@@ -1,0 +1,60 @@
+@* The period's equity curves, the same as on the stats page, each with a text summary for people who can't see the chart. *@
+@using TradeJournal.Application.Dashboard
+@using TradeJournal.Domain.Journal
+@using TradeJournal.Web.Components.Pages.Journal
+@using TradeJournal.Web.Infrastructure
+@inject BrowserTime Time
+
+<section class="mb-6" aria-labelledby="dash-curves-title">
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2" id="dash-curves-title">Equity curve</MudText>
+    <MudGrid Spacing="2">
+        @if (Dashboard.RCurve.Count == 0)
+        {
+            <MudItem xs="12">
+                <MudText data-testid="dash-curve-empty">No closed trades with a stop to chart in this period.</MudText>
+            </MudItem>
+        }
+        else
+        {
+            @Chart("R", Dashboard.RCurve, v => JournalFormat.R(v), "dash-r-curve")
+        }
+        @foreach (var currency in Dashboard.CurrencyCurves.Where(c => c.Curve.Count > 0))
+        {
+            @Chart(currency.CurrencyCode, currency.Curve, v => JournalFormat.Money(v, currency.CurrencyCode, false), "dash-money-curve")
+        }
+    </MudGrid>
+</section>
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public DashboardDto Dashboard { get; set; } = default!;
+
+    private RenderFragment Chart(string unit, IReadOnlyList<EquityPoint> points, Func<decimal, string> format, string testId) =>
+        @<MudItem xs="12" md="6">
+            <MudPaper Class="pa-4" Elevation="1" data-testid="@testId">
+                <MudText Typo="Typo.subtitle1" HtmlTag="h3">Cumulative @(unit)</MudText>
+                <div role="img" aria-label="@($"Line chart of cumulative {unit}. {Summary(points, format)}")">
+                    <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@Series(unit, points)" ChartLabels="@Labels(points)"
+                              ChartOptions="@Options(points.Count, unit)" Width="100%" Height="260px" />
+                </div>
+                <MudText Typo="Typo.body2" data-testid="@($"{testId}-summary")">@Summary(points, format)</MudText>
+            </MudPaper>
+        </MudItem>;
+
+    private static string Summary(IReadOnlyList<EquityPoint> points, Func<decimal, string> format) =>
+        $"Ends at {format(points[^1].Value)} after {(points.Count == 1 ? "1 trade" : $"{JournalFormat.Count(points.Count)} trades")}. "
+        + $"Highest {format(points.Max(p => p.Value))}, lowest {format(points.Min(p => p.Value))}.";
+
+    private string[] Labels(IReadOnlyList<EquityPoint> points) => points.Select(p => JournalFormat.ShortDate(Time.ToLocal(p.ClosedAtUtc))).ToArray();
+
+    private static List<ChartSeries<double>> Series(string unit, IReadOnlyList<EquityPoint> points) =>
+        [new ChartSeries<double> { Name = $"Cumulative {unit}", Data = points.Select(p => (double)p.Value).ToArray() }];
+
+    private static LineChartOptions Options(int points, string unit) => new()
+    {
+        ShowLegend = false,
+        XAxisLabelInterval = Math.Max(1, points / 8),
+        YAxisTitle = unit,
+    };
+}

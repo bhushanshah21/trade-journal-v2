@@ -28,8 +28,14 @@ public sealed class InMemoryTrades : ITradeRepository
         return Task.FromResult(new PagedResult<Trade>(all.Skip(pageIndex * pageSize).Take(pageSize).ToList(), all.Count, pageIndex, pageSize));
     }
 
-    public Task<IReadOnlyList<Trade>> ListForJournalAsync(Guid ownerUserId, JournalFilter filter, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<Trade>>(Filtered(ownerUserId, filter));
+    /// <summary>How many times <see cref="ListForJournalAsync"/> ran.</summary>
+    public int JournalLoads { get; private set; }
+
+    public Task<IReadOnlyList<Trade>> ListForJournalAsync(Guid ownerUserId, JournalFilter filter, CancellationToken cancellationToken)
+    {
+        JournalLoads++;
+        return Task.FromResult<IReadOnlyList<Trade>>(Filtered(ownerUserId, filter));
+    }
 
     public Task<IReadOnlyList<string>> SetupsForOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken) =>
         Task.FromResult(SetupSuggestions.From(Owned(ownerUserId, false)

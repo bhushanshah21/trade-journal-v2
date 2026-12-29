@@ -1,0 +1,72 @@
+@* The latest closed trades (whatever the period) beside the period's best setups. *@
+@using TradeJournal.Application.Dashboard
+@using TradeJournal.Application.Journal
+@using TradeJournal.Web.Components.Pages.Journal
+@using TradeJournal.Web.Components.Pages.Trades
+@using TradeJournal.Web.Infrastructure
+@inject BrowserTime Time
+
+<MudGrid Spacing="2">
+    @if (Dashboard.RecentlyClosed.Count > 0)
+    {
+        <MudItem xs="12" md="6">
+            <section aria-labelledby="dash-recent-title">
+                <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2" id="dash-recent-title">Recently closed</MudText>
+                <MudTable T="JournalCardDto" Items="Dashboard.RecentlyClosed" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm"
+                          role="region" aria-label="Recently closed trades" data-testid="dash-recent">
+                    <HeaderContent>
+                        <MudTh scope="col">Symbol</MudTh>
+                        <MudTh scope="col">Closed</MudTh>
+                        <MudTh scope="col">R</MudTh>
+                        <MudTh scope="col">P&amp;L %</MudTh>
+                        <MudTh scope="col">P&amp;L $</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Symbol"><MudLink Href="@($"/trades/{context.Id}")" data-testid="dash-recent-symbol">@context.DisplayName</MudLink></MudTd>
+                        <MudTd DataLabel="Closed">@(context.ClosedAtUtc is { } closed ? JournalFormat.ShortDate(Time.ToLocal(closed)) : TradeFormat.None)</MudTd>
+                        <MudTd DataLabel="R"><span data-testid="dash-recent-r">@(context.RMultiple is null ? TradeFormat.NoStop : JournalFormat.R(context.RMultiple))</span></MudTd>
+                        <MudTd DataLabel="P&L %">@TradeFormat.Percent(context.PnlPercent)</MudTd>
+                        <MudTd DataLabel="P&L $"><span data-testid="dash-recent-pnl">@JournalFormat.Money(context.NetPnl, context.CurrencyCode, context.AmountsHidden)</span></MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </section>
+        </MudItem>
+    }
+    @if (Dashboard.TopSetups.Count > 0)
+    {
+        <MudItem xs="12" md="6">
+            <section aria-labelledby="dash-setups-title">
+                <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2" id="dash-setups-title">Top setups</MudText>
+                <MudTable T="BreakdownRowDto" Items="Dashboard.TopSetups" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm"
+                          role="region" aria-label="Top setups by total R" data-testid="dash-setups">
+                    <HeaderContent>
+                        <MudTh scope="col">Setup</MudTh>
+                        <MudTh scope="col">Trades</MudTh>
+                        <MudTh scope="col">Win rate</MudTh>
+                        <MudTh scope="col">Total R</MudTh>
+                        @if (!Dashboard.AmountsHidden)
+                        {
+                            <MudTh scope="col">Net P&amp;L $</MudTh>
+                        }
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Setup"><span data-testid="dash-setup-name">@context.Label</span></MudTd>
+                        <MudTd DataLabel="Trades">@JournalFormat.Count(context.Trades)</MudTd>
+                        <MudTd DataLabel="Win rate">@TradeFormat.Percent(context.WinRate)</MudTd>
+                        <MudTd DataLabel="Total R">@JournalFormat.R(context.TotalR)</MudTd>
+                        @if (!Dashboard.AmountsHidden)
+                        {
+                            <MudTd DataLabel="Net P&L $"><span data-testid="dash-setup-pnl">@JournalFormat.Money(context.NetPnl, false)</span></MudTd>
+                        }
+                    </RowTemplate>
+                </MudTable>
+            </section>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public DashboardDto Dashboard { get; set; } = default!;
+}

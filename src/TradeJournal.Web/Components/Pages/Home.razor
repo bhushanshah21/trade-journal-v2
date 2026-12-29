@@ -1,15 +1,15 @@
 @page "/"
-@using TradeJournal.Web.Components.Pages.Journal
+@using TradeJournal.Web.Components.Pages.Dashboard
 
-<PageTitle>TradeJournal</PageTitle>
-
-<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Welcome to TradeJournal</MudText>
 <AuthorizeView>
     <Authorized>
-        <MudText Class="mb-4">Signed in as <strong>@context.User.Identity?.Name</strong>.</MudText>
-        <HomeSummary />
+        <PageTitle>Dashboard</PageTitle>
+        <MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">Dashboard</MudText>
+        <DashboardView />
     </Authorized>
     <NotAuthorized>
+        <PageTitle>TradeJournal</PageTitle>
+        <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Welcome to TradeJournal</MudText>
         <MudPaper Class="pa-4" Elevation="1">
             <MudText><MudLink Href="/account/login">Sign in</MudLink> to log your trades, keep a journal and see your stats.</MudText>
         </MudPaper>

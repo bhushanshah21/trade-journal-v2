@@ -1,0 +1,97 @@
+@* A card per portfolio, and the combined figures when there is more than one. *@
+@using TradeJournal.Application.Dashboard
+@using TradeJournal.Web.Components.Pages.Journal
+@using TradeJournal.Web.Components.Pages.Trades
+
+<section class="mb-6" aria-labelledby="dash-portfolios-title">
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2" id="dash-portfolios-title">Portfolios</MudText>
+    <MudGrid Spacing="2">
+        @foreach (var p in Dashboard.Portfolios)
+        {
+            <MudItem xs="12" sm="6" lg="4" @key="p.Id">
+                <MudCard Elevation="1" Style="height:100%" Class="d-flex flex-column" data-testid="dash-card">
+                    <MudCardContent Class="flex-grow-1">
+                        <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-1"><strong data-testid="dash-card-name">@p.Name</strong> (@p.CurrencyCode)</MudText>
+                        @if (!p.HasTrades)
+                        {
+                            <MudText Class="mb-2" data-testid="dash-card-empty">No trades yet</MudText>
+                        }
+                        <MudSimpleTable Dense="true" Elevation="0" aria-label="@($"Figures for {p.Name}")">
+                            <tbody>
+                                @Row("Starting balance", Money(p.StartingBalance, p), "dash-card-starting-balance")
+                                @if (p.HasTrades)
+                                {
+                                    @Row("Balance", Money(p.Balance, p), "dash-card-balance")
+                                    @Row("All-time return", TradeFormat.Percent(p.AllTimeReturnPercent), "dash-card-all-time-return")
+                                    @Row($"Net P&L, {PeriodText}", Money(p.PeriodNetPnl, p), "dash-card-period-pnl")
+                                    @Row($"Return, {PeriodText}", TradeFormat.Percent(p.PeriodReturnPercent), "dash-card-period-return")
+                                    @Row($"Closed trades, {PeriodText}", JournalFormat.Count(p.PeriodTrades), "dash-card-period-trades")
+                                    @Row($"Win rate, {PeriodText}", TradeFormat.Percent(p.PeriodWinRate), "dash-card-win-rate")
+                                    @Row($"Total R, {PeriodText}", JournalFormat.R(p.PeriodTotalR), "dash-card-total-r")
+                                    @Row("Open positions", JournalFormat.Count(p.OpenTrades), "dash-card-open-trades")
+                                    @Row("Open exposure", TradeFormat.Percent(p.ExposurePercent), "dash-card-exposure")
+                                    @Row("Open risk", TradeFormat.Percent(p.OpenRiskPercent), "dash-card-open-risk")
+                                    @Row("Open risk amount", Money(p.OpenRisk, p), "dash-card-open-risk-amount")
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                        @if (p.OpenTradesWithoutStop > 0)
+                        {
+                            <MudText Typo="Typo.body2" Class="mt-2" data-testid="dash-card-no-stop">@DashboardFormat.WithoutStop(p.OpenTradesWithoutStop), so the open risk leaves @(p.OpenTradesWithoutStop == 1 ? "it" : "them") out.</MudText>
+                        }
+                        @if (p.HasTrades)
+                        {
+                            <MudText Typo="Typo.caption" Class="d-block mt-2" data-testid="dash-card-notes">Balance is the starting balance plus realised P&amp;L, without deposits or withdrawals. Open risk is the loss at the stop, before fees and gaps.</MudText>
+                        }
+                    </MudCardContent>
+                    <MudCardActions>
+                        @if (p.HasTrades)
+                        {
+                            <MudButton Href="@Link("/trades", p)" Color="Color.Primary" aria-label="@($"Closed trades in {p.Name}")" data-testid="dash-card-trades">Trades</MudButton>
+                            <MudButton Href="@Link("/stats", p)" Color="Color.Primary" aria-label="@($"Stats for {p.Name}")" data-testid="dash-card-stats">Stats</MudButton>
+                        }
+                        else
+                        {
+                            <NewTradeButton HasPortfolios="true" TestId="dash-card-new-trade" />
+                        }
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+
+    @if (Dashboard.Portfolios.Count > 1)
+    {
+        <MudPaper Class="pa-4 mt-2" Elevation="1" data-testid="dash-totals">
+            <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-1"><strong>All portfolios</strong></MudText>
+            <MudGrid Spacing="2">
+                @Total($"Closed trades, {PeriodText}", JournalFormat.Count(Dashboard.Totals.PeriodTrades), "dash-totals-trades")
+                @Total($"Win rate, {PeriodText}", TradeFormat.Percent(Dashboard.Totals.PeriodWinRate), "dash-totals-win-rate")
+                @Total($"Total R, {PeriodText}", JournalFormat.R(Dashboard.Totals.PeriodTotalR), "dash-totals-total-r")
+                @Total($"Net P&L, {PeriodText}", JournalFormat.Money(Dashboard.Totals.PeriodNetPnl, Dashboard.AmountsHidden), "dash-totals-net-pnl")
+                @Total("Open positions", JournalFormat.Count(Dashboard.Totals.OpenTrades), "dash-totals-open-trades")
+            </MudGrid>
+        </MudPaper>
+    }
+</section>
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public DashboardDto Dashboard { get; set; } = default!;
+
+    private string PeriodText => DashboardFormat.PeriodName(Dashboard.Period).ToLowerInvariant();
+
+    private string Money(decimal? amount, PortfolioSummaryDto p) => TradeFormat.Money(amount, p.CurrencyCode, Dashboard.AmountsHidden);
+
+    private string Link(string path, PortfolioSummaryDto p) => DashboardQueryString.ClosedUri(path, Dashboard.From, Dashboard.To, p.Id);
+
+    private static RenderFragment Row(string label, string value, string testId) =>
+        @<tr><th scope="row" style="font-weight:normal">@label</th><td style="text-align:right" data-testid="@testId">@value</td></tr>;
+
+    private static RenderFragment Total(string label, string value, string testId) =>
+        @<MudItem xs="6" sm="4" md="2">
+            <MudText Typo="Typo.caption">@label</MudText>
+            <MudText data-testid="@testId">@value</MudText>
+        </MudItem>;
+}

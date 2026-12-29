@@ -258,12 +258,10 @@ else
     private static string NetPnl(JournalStatsDto s) =>
         s.AmountsHidden ? TradeFormat.Hidden : string.Join("; ", s.CurrencyTotals.Select(c => JournalFormat.Money(c.NetPnl, c.CurrencyCode, false)));
 
-    private static string ProfitFactor(CurrencyTotalsDto c) =>
-        c.ProfitFactor is not null ? JournalFormat.Ratio(c.ProfitFactor) : c.Losses == 0 && c.Trades > 0 ? JournalFormat.NoLosses : TradeFormat.None;
+    private static string ProfitFactor(CurrencyTotalsDto c) => JournalFormat.ProfitFactor(c.ProfitFactor, c.Trades, c.Losses);
 
-    private static string ProfitFactor(JournalStatsDto s) => s.CurrencyTotals.Count == 1
-        ? ProfitFactor(s.CurrencyTotals[0])
-        : string.Join("; ", s.CurrencyTotals.Select(c => $"{c.CurrencyCode} {ProfitFactor(c)}"));
+    private static string ProfitFactor(JournalStatsDto s) =>
+        JournalFormat.ProfitFactor(s.CurrencyTotals.Select(c => (c.CurrencyCode, c.ProfitFactor, c.Trades, c.Losses)).ToList());
 
     private string[] CurveLabels(IReadOnlyList<EquityPoint> points) =>
         points.Select(p => JournalFormat.ShortDate(Time.ToLocal(p.ClosedAtUtc))).ToArray();

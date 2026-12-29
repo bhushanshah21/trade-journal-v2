@@ -1,0 +1,65 @@
+@* Every open trade in the scope, oldest opened first, whatever the period. Read-only. *@
+@using TradeJournal.Application.Dashboard
+@using TradeJournal.Web.Components.Pages.Journal
+@using TradeJournal.Web.Components.Pages.Trades
+@using TradeJournal.Web.Infrastructure
+@inject BrowserTime Time
+
+<section class="mb-6" aria-labelledby="dash-open-title" data-testid="dash-open">
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2" id="dash-open-title">Open positions</MudText>
+    @if (Dashboard.OpenPositions.Count == 0)
+    {
+        <MudText data-testid="dash-open-empty">No open positions</MudText>
+    }
+    else
+    {
+        <MudTable T="OpenPositionDto" Items="Dashboard.OpenPositions" Dense="true" Hover="true" Elevation="1" Breakpoint="Breakpoint.Sm"
+                  role="region" aria-label="Open positions" data-testid="dash-open-table">
+            <HeaderContent>
+                <MudTh scope="col">Symbol</MudTh>
+                <MudTh scope="col">Portfolio</MudTh>
+                <MudTh scope="col">Direction</MudTh>
+                <MudTh scope="col">Opened</MudTh>
+                <MudTh scope="col">Time held</MudTh>
+                <MudTh scope="col">Exposure</MudTh>
+                <MudTh scope="col">Open risk</MudTh>
+                <MudTh scope="col">Realised P&amp;L</MudTh>
+                <MudTh scope="col">Days to expiration</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Symbol"><MudLink Href="@($"/trades/{context.TradeId}")" data-testid="dash-open-symbol">@context.DisplayName</MudLink></MudTd>
+                <MudTd DataLabel="Portfolio">@context.PortfolioName</MudTd>
+                <MudTd DataLabel="Direction">@TradeFormat.Direction(context.Direction)</MudTd>
+                <MudTd DataLabel="Opened">@(context.OpenedAtUtc is { } opened ? Time.Format(opened) : TradeFormat.None)</MudTd>
+                <MudTd DataLabel="Time held">@TradeFormat.Holding(context.HoldingTime)</MudTd>
+                <MudTd DataLabel="Exposure"><span data-testid="dash-open-exposure">@TradeFormat.Percent(context.ExposurePercent)</span></MudTd>
+                <MudTd DataLabel="Open risk"><span data-testid="dash-open-risk">@DashboardFormat.OpenRisk(context)</span></MudTd>
+                <MudTd DataLabel="Realised P&L"><span data-testid="dash-open-pnl">@JournalFormat.Money(context.RealisedNetPnl, context.CurrencyCode, Dashboard.AmountsHidden)</span></MudTd>
+                <MudTd DataLabel="Days to expiration">
+                    @if (context.PastExpiration)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" data-testid="dash-open-past-expiration">Past expiration</MudChip>
+                    }
+                    else
+                    {
+                        <span data-testid="dash-open-days">@TradeFormat.Days(context.DaysToExpiration)</span>
+                    }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+        @if (Dashboard.OpenPositionsTotal > Dashboard.OpenPositions.Count)
+        {
+            <MudText Typo="Typo.body2" Class="mt-2" data-testid="dash-open-more">Showing the @Dashboard.OpenPositions.Count oldest of @JournalFormat.Count(Dashboard.OpenPositionsTotal) open trades.</MudText>
+        }
+        <MudButton Href="@DashboardQueryString.OpenTradesUri(PortfolioId)" Color="Color.Primary" Class="mt-1" data-testid="dash-open-all">See all open trades</MudButton>
+    }
+</section>
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public DashboardDto Dashboard { get; set; } = default!;
+
+    [Parameter]
+    public Guid? PortfolioId { get; set; }
+}

@@ -7,7 +7,7 @@ using TradeJournal.Web.Tests.Support;
 
 namespace TradeJournal.Web.Tests;
 
-/// <summary>Plan task 15: the stats page and the home page summary (criteria 13 to 20 and 26 in the UI).</summary>
+/// <summary>Plan task 15: the stats page (criteria 13 to 20 and 26 in the UI).</summary>
 public sealed class StatsPagesTests : WebTestContext
 {
     private static readonly DateTimeOffset T0 = JournalTrades.T0;
@@ -172,40 +172,6 @@ public sealed class StatsPagesTests : WebTestContext
         cut.WaitForAssertion(() => Text(cut, "stat-trades").Should().Be("2"));
         Text(cut, "stat-win-rate").Should().Be("100.00%");
         cut.Find("[data-testid=view-journal]").GetAttribute("href").Should().Be("/journal?outcome=win");
-    }
-
-    [Fact]
-    public void The_home_page_shows_this_months_headline_stats_and_links()
-    {
-        Clock.UtcNow = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
-        SeedFiveTrades();
-        var portfolio = Portfolios.Items.Single();
-        Trades.Seed(JournalTrades.Closed(UserId, portfolio.Id, "LAST", 120m, at: new DateTimeOffset(2026, 11, 20, 15, 0, 0, TimeSpan.Zero)));
-
-        var cut = Render<HomeSummary>();
-
-        cut.WaitForAssertion(() => Text(cut, "home-trades").Should().Be("5"));
-        Text(cut, "home-win-rate").Should().Be("40.00%");
-        Text(cut, "home-total-r").Should().Be("1.00R");
-        Text(cut, "home-net-pnl").Should().Be("USD 100.00");
-        cut.Find("[data-testid=home-stats]").GetAttribute("href").Should().Be("/stats?dates=closed&from=2026-12-01&to=2026-12-31");
-        cut.Find("[data-testid=home-journal]").GetAttribute("href").Should().Be("/journal");
-        cut.Find("[data-testid=home-new-trade]").GetAttribute("href").Should().Be("/trades/new");
-    }
-
-    [Fact]
-    public void With_amounts_hidden_the_home_page_says_hidden()
-    {
-        Clock.UtcNow = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
-        var portfolio = Portfolios.Seed(UserId);
-        Trades.Seed(JournalTrades.Closed(UserId, portfolio.Id, "AAPL", 161.7m));
-        Preferences.Hide[UserId] = true;
-
-        var cut = Render<HomeSummary>();
-
-        cut.WaitForAssertion(() => Text(cut, "home-net-pnl").Should().Be("Hidden"));
-        Text(cut, "home-total-r").Should().Be("12.34R");
-        HiddenMarkup.WithoutGuids(cut.Markup).Should().NotContain("6,170").And.NotContain("6170");
     }
 
     /// <summary>Net P&amp;L +200, +100, 0, -50, -150 in that close order, risking 100 each (R 2, 1, 0, -0.5, -1.5).</summary>

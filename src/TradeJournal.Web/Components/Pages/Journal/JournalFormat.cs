@@ -23,6 +23,22 @@ public static class JournalFormat
     /// <summary>A ratio such as profit factor, to two places.</summary>
     public static string Ratio(decimal? value) => value is { } v ? v.ToString("0.00", Invariant) : TradeFormat.None;
 
+    /// <summary>A profit factor; "No losses" when there are trades and none lost.</summary>
+    public static string ProfitFactor(decimal? value, int trades, int losses) =>
+        value is not null ? Ratio(value) : losses == 0 && trades > 0 ? NoLosses : TradeFormat.None;
+
+    /// <summary>One profit factor for one currency; with several, each with its currency code.</summary>
+    public static string ProfitFactor(IReadOnlyList<(string CurrencyCode, decimal? Value, int Trades, int Losses)> currencies)
+    {
+        ArgumentNullException.ThrowIfNull(currencies);
+        return currencies.Count switch
+        {
+            0 => TradeFormat.None,
+            1 => ProfitFactor(currencies[0].Value, currencies[0].Trades, currencies[0].Losses),
+            _ => string.Join("; ", currencies.Select(c => $"{c.CurrencyCode} {ProfitFactor(c.Value, c.Trades, c.Losses)}")),
+        };
+    }
+
     /// <summary>A money amount with its currency code, for example "USD 1,234.50"; "Hidden" when the server withheld it.</summary>
     public static string Money(decimal? amount, string currencyCode, bool amountsHidden) =>
         amount is null ? TradeFormat.Money(null, currencyCode, amountsHidden) : $"{currencyCode} {TradeFormat.Money(amount, currencyCode, amountsHidden)}";

@@ -1,0 +1,220 @@
+@* The signed-in home page's content. The period and the portfolio live in the URL, and every choice adds a history entry, so Back returns to the one before. *@
+@using TradeJournal.Application.Dashboard
+@using TradeJournal.Application.Exceptions
+@using TradeJournal.Application.Portfolios
+@using TradeJournal.Domain.Dashboard
+@using TradeJournal.Web.Components.Pages.Trades
+@using TradeJournal.Web.Infrastructure
+@implements IDisposable
+@inject IDispatcher Dispatcher
+@inject NavigationManager Navigation
+@inject BrowserTime Time
+
+@if (_unavailable)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4" role="alert" data-testid="dash-unavailable">That portfolio isn't available.</MudAlert>
+}
+
+@if (_portfolios is { Count: > 0 })
+{
+    <MudGrid Spacing="2" Class="mb-2">
+        <MudItem xs="12" md="8">
+            <div style="overflow-x:auto">
+                <MudToggleGroup T="DashboardPeriod" Value="_selection.Period" ValueChanged="@(p => SelectAsync(_selection with { Period = p }))"
+                                SelectionMode="SelectionMode.SingleSelection" Color="Color.Primary" CheckMark="false" aria-label="Period" data-testid="dash-period">
+                    @foreach (var period in Enum.GetValues<DashboardPeriod>())
+                    {
+                        <MudToggleItem Value="period" Text="@DashboardFormat.PeriodName(period)"
+                                       UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = $"dash-period-{DashboardQueryString.Name(period)}" })" />
+                    }
+                </MudToggleGroup>
+            </div>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudSelect T="Guid" Label="Portfolio" Value="@(_selection.PortfolioId ?? Guid.Empty)"
+                       ValueChanged="@(id => SelectAsync(_selection with { PortfolioId = id == Guid.Empty ? null : id }))" ToStringFunc="PortfolioName"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" data-testid="dash-portfolio">
+                <MudSelectItem T="Guid" Value="Guid.Empty">@AllPortfolios</MudSelectItem>
+                @foreach (var portfolio in _portfolios)
+                {
+                    <MudSelectItem T="Guid" Value="portfolio.Id">@portfolio.Name (@portfolio.CurrencyCode)</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+    </MudGrid>
+}
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" aria-label="Loading the dashboard" data-testid="dash-loading" />
+}
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" role="alert" data-testid="dash-error">
+        @_error
+        <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="LoadAsync" data-testid="dash-retry">Try again</MudButton>
+    </MudAlert>
+}
+else if (_dashboard is { } d)
+{
+    @if (d.Portfolios.Count == 0)
+    {
+        <MudPaper Class="pa-8 d-flex flex-column align-center" Elevation="1" data-testid="dash-no-portfolios">
+            <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Size="Size.Large" Class="mb-2" />
+            <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Create your first portfolio</MudText>
+            <MudText Class="mb-4">A trade belongs to a portfolio, so start with one.</MudText>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/portfolios" data-testid="dash-create-portfolio">Create a portfolio</MudButton>
+        </MudPaper>
+    }
+    else
+    {
+        <MudText Typo="Typo.body2" Class="mb-4" aria-live="polite" data-testid="dash-dates">@DashboardFormat.Days(d.From, d.To)</MudText>
+
+        @if (NoTradesAtAll(d))
+        {
+            <MudPaper Class="pa-8 mb-6 d-flex flex-column align-center" Elevation="1" data-testid="dash-no-trades">
+                <MudIcon Icon="@Icons.Material.Filled.ShowChart" Size="Size.Large" Class="mb-2" />
+                <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-4">Log your first trade</MudText>
+                <NewTradeButton HasPortfolios="true" TestId="dash-first-trade" />
+            </MudPaper>
+            <PortfolioCards Dashboard="d" />
+        }
+        else
+        {
+            <DashboardTiles Dashboard="d" PortfolioId="_shown.PortfolioId" />
+            <PortfolioCards Dashboard="d" />
+            <AttentionList Groups="d.Attention" />
+            <OpenPositionsTable Dashboard="d" PortfolioId="_shown.PortfolioId" />
+            <DashboardCurves Dashboard="d" />
+            <RecentAndSetups Dashboard="d" />
+        }
+    }
+}
+
+@code {
+    private const string AllPortfolios = "All portfolios";
+
+    private CancellationTokenSource? _load;
+    private DashboardSelection _selection = DashboardSelection.Default;
+    private DashboardSelection _shown = DashboardSelection.Default;
+    private IReadOnlyList<PortfolioDto>? _portfolios;
+    private DashboardDto? _dashboard;
+    private string? _error;
+    private bool _loading = true;
+    private bool _unavailable;
+
+    protected override void OnInitialized()
+    {
+        _selection = DashboardQueryString.Parse(Navigation.Uri);
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Time.InitializeAsync();
+        await LoadAsync();
+    }
+
+    /// <summary>A choice made on the page: a new history entry, so Back returns to the choice before it.</summary>
+    private async Task SelectAsync(DashboardSelection selection)
+    {
+        if (selection == _selection)
+        {
+            return;
+        }
+
+        _selection = selection;
+        _unavailable = false;
+        Navigation.NavigateTo(DashboardQueryString.Uri(selection));
+        await LoadAsync();
+    }
+
+    /// <summary>Loads the figures for the selection. A newer load cancels this one, and a load that was overtaken changes nothing.</summary>
+    private async Task LoadAsync()
+    {
+        _load?.Cancel();
+        _load?.Dispose();
+        var load = _load = new CancellationTokenSource();
+        var token = load.Token;
+        _loading = true;
+        _error = null;
+        StateHasChanged();
+
+        while (true)
+        {
+            var selection = _selection;
+            try
+            {
+                var portfolios = await Dispatcher.Send(new ListMyPortfoliosQuery(), token);
+                var dashboard = await Dispatcher.Send(new GetMyDashboardQuery(selection.Period, selection.PortfolioId, Time.Zone.Id), token);
+                if (load != _load)
+                {
+                    return;
+                }
+
+                _portfolios = portfolios;
+                _dashboard = dashboard;
+                _shown = selection;
+                break;
+            }
+            catch (Exception) when (load != _load)
+            {
+                return;
+            }
+            catch (NotFoundException) when (selection.PortfolioId is not null)
+            {
+                // Not the user's, deleted or unknown: say so, take it out of the URL and show every portfolio instead.
+                _unavailable = true;
+                _selection = selection with { PortfolioId = null };
+                Navigation.NavigateTo(DashboardQueryString.Uri(_selection), replace: true);
+            }
+            catch (Exception ex) when (UiErrors.IsExpected(ex))
+            {
+                _dashboard = null;
+                _error = ex.Message;
+                break;
+            }
+        }
+
+        _loading = false;
+        StateHasChanged();
+    }
+
+    /// <summary>Back, Forward and links to the dashboard itself. Changes made on the page already match and are ignored.</summary>
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (Navigation.ToBaseRelativePath(e.Location).Split('?', '#')[0].Length > 0)
+        {
+            return;
+        }
+
+        var parsed = DashboardQueryString.Parse(e.Location);
+        if (parsed == _selection)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(() =>
+        {
+            _selection = parsed;
+            _unavailable = false;
+            return LoadAsync();
+        });
+    }
+
+    /// <summary>No trades anywhere: a single portfolio without trades isn't enough when the user has others.</summary>
+    private bool NoTradesAtAll(DashboardDto d) =>
+        d.Portfolios.All(p => !p.HasTrades) && (_shown.PortfolioId is null || _portfolios is { Count: 1 });
+
+    private string PortfolioName(Guid id) =>
+        id == Guid.Empty ? AllPortfolios : _portfolios?.FirstOrDefault(p => p.Id == id) is { } p ? $"{p.Name} ({p.CurrencyCode})" : string.Empty;
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        _load?.Cancel();
+        _load?.Dispose();
+        _load = null;
+    }
+}

@@ -1,0 +1,57 @@
+@* The trades that need the user, by reason. Nothing is shown when there are none. *@
+@using TradeJournal.Application.Dashboard
+@using TradeJournal.Domain.Dashboard
+@using TradeJournal.Domain.Trades
+@using TradeJournal.Web.Components.Pages.Journal
+@using TradeJournal.Web.Infrastructure
+@inject BrowserTime Time
+
+@if (Groups.Count > 0)
+{
+    <section class="mb-6" aria-labelledby="dash-attention-title" data-testid="dash-attention">
+        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2" id="dash-attention-title">Needs attention</MudText>
+        <MudGrid Spacing="2">
+            @foreach (var group in Groups)
+            {
+                <MudItem xs="12" sm="6" lg="3" @key="group.Kind">
+                    <MudPaper Class="pa-3" Elevation="1" Style="height:100%" data-testid="@($"dash-attention-{group.Kind.ToString().ToLowerInvariant()}")">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                            <MudText Typo="Typo.subtitle1" HtmlTag="h3">@DashboardFormat.Attention(group.Kind)</MudText>
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" aria-label="@(group.TotalCount == 1 ? "1 trade" : $"{group.TotalCount} trades")" data-testid="dash-attention-count">@JournalFormat.Count(group.TotalCount)</MudChip>
+                        </MudStack>
+                        <MudList T="string" Dense="true" aria-label="@DashboardFormat.Attention(group.Kind)">
+                            @foreach (var item in group.Items)
+                            {
+                                <MudListItem T="string" Href="@($"/trades/{item.TradeId}")" Text="@item.DisplayName" SecondaryText="@Detail(group.Kind, item)"
+                                             data-testid="dash-attention-item" @key="item.TradeId" />
+                            }
+                        </MudList>
+                        @if (group.TotalCount > group.Items.Count)
+                        {
+                            <MudText Typo="Typo.body2" data-testid="dash-attention-more">and @(group.TotalCount - group.Items.Count) more</MudText>
+                        }
+                    </MudPaper>
+                </MudItem>
+            }
+        </MudGrid>
+    </section>
+}
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public IReadOnlyList<AttentionGroupDto> Groups { get; set; } = [];
+
+    /// <summary>The portfolio, then the date that matters for this reason.</summary>
+    private string Detail(AttentionKind kind, AttentionItemDto item)
+    {
+        var date = (kind, item) switch
+        {
+            (AttentionKind.PastExpiration or AttentionKind.ExpiringSoon, { DaysToExpiration: { } days }) => DashboardFormat.DaysLeft(days),
+            (_, { Status: TradeStatus.Closed, ClosedAtUtc: { } closed }) => $"Closed {JournalFormat.ShortDate(Time.ToLocal(closed))}",
+            (_, { OpenedAtUtc: { } opened }) => $"Opened {JournalFormat.ShortDate(Time.ToLocal(opened))}",
+            _ => null,
+        };
+        return date is null ? item.PortfolioName : $"{item.PortfolioName} · {date}";
+    }
+}

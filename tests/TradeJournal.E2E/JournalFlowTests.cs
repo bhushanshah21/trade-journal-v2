@@ -137,10 +137,10 @@ public sealed class JournalFlowTests(AppFixture app)
         await Assertions.Expect(page.GetByTestId("stats-left-out")).ToContainTextAsync("1 planned trade");
         await Assertions.Expect(page.Locator("[data-testid=chart-r-curve] svg").First).ToBeVisibleAsync();
 
-        // 26: the home page shows this month's stats.
+        // 26: the dashboard shows this month's stats.
         await page.GotoAsync("/");
-        await Assertions.Expect(page.GetByTestId("home-trades")).ToHaveTextAsync("3");
-        await Assertions.Expect(page.GetByTestId("home-total-r")).ToHaveTextAsync("1.00R");
+        await Assertions.Expect(page.GetByTestId("dash-trades")).ToHaveTextAsync("3");
+        await Assertions.Expect(page.GetByTestId("dash-total-r")).ToHaveTextAsync("1.00R");
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class JournalFlowTests(AppFixture app)
         JournalSteps.WithoutGuids(await page.ContentAsync()).Should().NotContain("6,170").And.NotContain("6170");
 
         await page.GotoAsync("/");
-        await Assertions.Expect(page.GetByTestId("home-net-pnl")).ToHaveTextAsync("Hidden");
+        await Assertions.Expect(page.GetByTestId("dash-net-pnl")).ToHaveTextAsync("Hidden");
         JournalSteps.WithoutGuids(await page.ContentAsync()).Should().NotContain("6,170").And.NotContain("6170");
 
         // 21: the journal and the trade page show placeholders and request no image.
