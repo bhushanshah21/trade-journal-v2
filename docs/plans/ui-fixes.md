@@ -16,7 +16,7 @@ Fix the 10 UI issues the screenshot review found, so the dashboard build starts 
   - R always shows 2 places: `0.00R`.
   - Money shows the currency code everywhere except where the same page or row already names it: `USD 208.00` in the trades list, journal cards and stats tiles and breakdowns; `208.00` on the trade page (its header names the currency), in the stats "By currency" table and the portfolios table (both have a Currency column). JPY keeps 0 places.
   - Times drop seconds: `2026-12-02 14:27`. The trades list shows dates only, with the time in a tooltip. The admin audit trail keeps seconds, because the order of events within a minute matters there.
-  - Dates are `yyyy-MM-dd` everywhere, including option contract labels: `AAPL 2027-01-08 210 C`.
+  - Dates are `yyyy-MM-dd` everywhere, including option contract labels: `AAPL 2027-01-08 210 C`. Journal day headings keep their long form ("Friday 1 January 2027"), because they are headings, not data.
 - **Trade page save buttons (issue 9).** The three sections keep their own Save buttons (each is its own command and audit row), but each button is disabled until its section changes, the section shows "Unsaved changes" while it differs from what's saved, and leaving the page with unsaved changes asks first.
 - **Closed trades (issue 9).** The open quantity tile shows only while a trade is open or planned; a closed trade's stop tile reads "Final stop" and its stop history chip reads "Final".
 - **Home page (issue 10).** The dashboard replaces it next, so it only gets quick links (New trade, Trades, Journal, Stats) under the summary. No other work on it.
@@ -45,7 +45,7 @@ Fix the 10 UI issues the screenshot review found, so the dashboard build starts 
 5. **Stats:** "By currency" gets its own full-width card under the tiles (and scrolls inside it when narrow); the 7 tiles sit in one auto-fitting row (two per row on a phone); Figures sits beside R distribution and the two equity curves sit side by side; breakdown tabs use short titles ("Setup", "Tag", …) and narrower tabs so all ten fit at desktop width; R distribution shows counts once (chips removed, counts in the bar labels); largest win and loss are four rows, each naming its trade.
 6. **Journal:** cards are full width within each day with a horizontal layout on `md` and up (title and labels left, figures middle, notes and thumbnail right), so the page is about half as long.
 7. **Filter bar:** toggle groups are the same height as the dense fields (40 px); the audit page's date box matches; on phones the filters fold behind a "Filters" button showing how many are set.
-8. **Style:** `Long · Swing (auto)` from the effective style.
+8. **Style:** the effective style everywhere: the trade page chip reads `Swing (auto)`; the trades list's Side cell reads `Long · Swing` without "(auto)", so the row keeps fitting its card.
 9. **Trade page:** closed-trade tiles as above; save buttons as above.
 10. **Smaller things:** the target total error shows once; Delete in confirm boxes is red (`Color.Error`); snackbars show bottom right, below the app bar; the new trade form picks the portfolio used most recently, or the only one; home gets quick links.
 - **Role access:** unchanged.
