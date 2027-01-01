@@ -47,7 +47,7 @@ public static class JournalStatsCalculator
         var (winStreak, lossStreak) = Streaks(closed);
         var rCurve = Curve(withR, r => r.R!.Value);
 
-        return new JournalStats(
+        var stats = new JournalStats(
             Trades: closed.Count,
             Wins: wins.Count,
             Losses: losses.Count,
@@ -79,6 +79,15 @@ public static class JournalStatsCalculator
             RDistribution: Buckets(rValues),
             RCurve: rCurve,
             Breakdowns: Breakdowns(closed, labels, timeZone));
+
+        // Largest win and loss by R and by % can be different trades, so each figure names its own trade.
+        return stats with
+        {
+            LargestWinRTrade = wins.Where(r => r.R is not null).MaxBy(r => r.R)?.Source.Trade.DisplayName,
+            LargestLossRTrade = losses.Where(r => r.R is not null).MinBy(r => r.R)?.Source.Trade.DisplayName,
+            LargestWinPercentTrade = wins.Where(r => r.Source.Metrics.PnlPercent is not null).MaxBy(r => r.Source.Metrics.PnlPercent)?.Source.Trade.DisplayName,
+            LargestLossPercentTrade = losses.Where(r => r.Source.Metrics.PnlPercent is not null).MinBy(r => r.Source.Metrics.PnlPercent)?.Source.Trade.DisplayName,
+        };
     }
 
     /// <summary>The bucket an R value falls in, from 0 (below -2) to 6 (3 or more); a bucket includes its lower edge.</summary>

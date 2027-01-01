@@ -171,7 +171,7 @@ public sealed class OptionFillTests
         var nextDay = () => t.AddFill(FillSide.Sell, Quantity.Create(1), Price.Create(6m), 0m, new DateTimeOffset(2027, 1, 16, 5, 0, 0, TimeSpan.Zero), Later);
         var lastMinute = t.AddFill(FillSide.Sell, Quantity.Create(1), Price.Create(6m), 0m, new DateTimeOffset(2027, 1, 16, 4, 59, 0, TimeSpan.Zero), Later);
 
-        nextDay.Should().Throw<DomainException>().WithMessage("This option expired on 15 Jan 2027.");
+        nextDay.Should().Throw<DomainException>().WithMessage("This option expired on 2027-01-15.");
         lastMinute.Should().NotBeNull("the last minute of the expiration date in New York is still allowed");
         t.UpdatedAtUtc.Should().NotBe(updated);
     }
@@ -183,7 +183,7 @@ public sealed class OptionFillTests
 
         var act = () => t.Buy(1, 5m);
 
-        act.Should().Throw<DomainException>().WithMessage("This option expired on 4 Dec 2026.");
+        act.Should().Throw<DomainException>().WithMessage("This option expired on 2026-12-04.");
         t.Status.Should().Be(TradeStatus.Planned);
     }
 

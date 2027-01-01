@@ -115,14 +115,46 @@ public sealed class OptionCalculatorTests
     }
 
     [Fact]
-    public void Criterion_15_days_to_expiration_counts_from_the_new_york_date_of_the_first_buy()
+    public void Criterion_15_days_to_expiration_at_entry_counts_from_the_new_york_date_of_the_first_buy()
     {
         var t = LongCall();
 
         // 2026-12-15 03:00 UTC is 2026-12-14 22:00 in New York.
         t.AddFill(FillSide.Buy, Quantity.Create(1), Price.Create(5m), 0m, new DateTimeOffset(2026, 12, 15, 3, 0, 0, TimeSpan.Zero), Now);
 
-        TradeCalculator.Calculate(t, Balance, Now).DaysToExpiration.Should().Be(32);
+        TradeCalculator.Calculate(t, Balance, Now).DaysToExpirationAtEntry.Should().Be(32);
+    }
+
+    [Fact]
+    public void Ui_fixes_3_days_to_expiration_on_an_open_option_counts_the_days_left_from_today_in_new_york()
+    {
+        var t = LongCall();
+        t.AddFill(FillSide.Buy, Quantity.Create(1), Price.Create(5m), 0m, new DateTimeOffset(2026, 12, 15, 3, 0, 0, TimeSpan.Zero), Now);
+
+        // 2027-01-08 04:30 UTC is still 2027-01-07 in New York: 8 days left to 2027-01-15.
+        var m = TradeCalculator.Calculate(t, Balance, new DateTimeOffset(2027, 1, 8, 4, 30, 0, TimeSpan.Zero));
+
+        m.DaysToExpiration.Should().Be(8);
+        m.DaysToExpirationAtEntry.Should().Be(32);
+    }
+
+    [Fact]
+    public void Ui_fixes_3_days_to_expiration_on_a_closed_option_counts_from_the_close_date()
+    {
+        var t = LongCall();
+        t.AddFill(FillSide.Buy, Quantity.Create(1), Price.Create(5m), 0m, new DateTimeOffset(2026, 12, 15, 15, 0, 0, TimeSpan.Zero), Now);
+        t.AddFill(FillSide.Sell, Quantity.Create(1), Price.Create(6m), 0m, new DateTimeOffset(2026, 12, 31, 15, 0, 0, TimeSpan.Zero), Now);
+
+        TradeCalculator.Calculate(t, Balance, new DateTimeOffset(2027, 3, 1, 15, 0, 0, TimeSpan.Zero)).DaysToExpiration.Should().Be(15);
+    }
+
+    [Fact]
+    public void Ui_fixes_4_days_to_expiration_goes_negative_past_the_expiration()
+    {
+        var t = LongCall();
+        t.AddFill(FillSide.Buy, Quantity.Create(1), Price.Create(5m), 0m, new DateTimeOffset(2026, 12, 15, 15, 0, 0, TimeSpan.Zero), Now);
+
+        TradeCalculator.Calculate(t, Balance, new DateTimeOffset(2027, 1, 18, 15, 0, 0, TimeSpan.Zero)).DaysToExpiration.Should().Be(-3);
     }
 
     [Fact]

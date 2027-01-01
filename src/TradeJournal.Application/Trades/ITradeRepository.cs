@@ -36,6 +36,9 @@ public interface ITradeRepository
     /// <summary>True when the portfolio has any trade; deleted trades count only when <paramref name="includeDeleted"/> is true.</summary>
     Task<bool> PortfolioHasTradesAsync(Guid portfolioId, bool includeDeleted, CancellationToken cancellationToken);
 
+    /// <summary>The portfolio of the owner's most recently created trade that isn't deleted, or null when there is none.</summary>
+    Task<Guid?> LastUsedPortfolioIdAsync(Guid ownerUserId, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
+
     /// <summary>Adds a new trade (with any children it already has) to a new unit of work.</summary>
     void Add(Trade trade);
 

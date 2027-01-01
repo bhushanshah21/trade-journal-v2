@@ -107,4 +107,17 @@ public sealed record JournalStats(
     int LongestLossStreak,
     IReadOnlyList<RBucket> RDistribution,
     IReadOnlyList<EquityPoint> RCurve,
-    IReadOnlyDictionary<JournalBreakdownKind, IReadOnlyList<BreakdownRow>> Breakdowns);
+    IReadOnlyDictionary<JournalBreakdownKind, IReadOnlyList<BreakdownRow>> Breakdowns)
+{
+    /// <summary>The trade with <see cref="LargestWinR"/> (its contract label or symbol).</summary>
+    public string? LargestWinRTrade { get; init; }
+
+    /// <summary>The trade with <see cref="LargestLossR"/>.</summary>
+    public string? LargestLossRTrade { get; init; }
+
+    /// <summary>The trade with <see cref="LargestWinPercent"/>; can differ from the largest win by R.</summary>
+    public string? LargestWinPercentTrade { get; init; }
+
+    /// <summary>The trade with <see cref="LargestLossPercent"/>.</summary>
+    public string? LargestLossPercentTrade { get; init; }
+}

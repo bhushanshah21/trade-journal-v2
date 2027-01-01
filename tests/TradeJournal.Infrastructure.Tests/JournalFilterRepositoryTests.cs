@@ -53,7 +53,9 @@ public sealed class JournalFilterRepositoryTests(PostgresFixture fixture)
         (await List(new JournalFilter(Status: TradeStatus.Planned))).Should().Equal(planned);
         (await List(new JournalFilter(Symbol: "am"))).Should().Equal(swing);
         (await List(new JournalFilter(Direction: TradeDirection.Short))).Should().Equal(orbLower);
-        (await List(new JournalFilter(Style: TradeStyle.Swing))).Should().Equal(swing);
+        // UI fixes 12: an open trade the user never styled that opened before today in New York matches Swing, as the list shows it.
+        (await List(new JournalFilter(Style: TradeStyle.Swing))).Should().Equal(swing, orbLower, orb);
+        (await List(new JournalFilter(Style: TradeStyle.Day))).Should().Equal(planned);
         (await List(new JournalFilter(Setup: "  oRb"))).Should().Equal(orbLower, orb);
         (await List(new JournalFilter(Rating: 4))).Should().Equal(orb);
         (await List(new JournalFilter(Instrument: InstrumentType.Option))).Should().BeEmpty();
@@ -115,6 +117,31 @@ public sealed class JournalFilterRepositoryTests(PostgresFixture fixture)
         var setups = await scope.ServiceProvider.GetRequiredService<ITradeRepository>().SetupsForOwnerAsync(a.Id, default);
 
         setups.Should().Equal("Breakout", "ORB");
+    }
+
+    [Fact]
+    public async Task Ui_fixes_12_the_style_filter_keeps_hand_set_styles_and_trades_opened_today_and_the_form_knows_the_last_portfolio()
+    {
+        await using var host = await TestHost.CreateAsync(fixture);
+        var a = await host.CreateUserAsync("style@example.com", roles: Roles.User);
+        var main = await PortfolioAsync(host, a);
+        var second = await PortfolioAsync(host, a, "Second");
+        var byHand = await OpenAsync(host, a, main, "AAPL", T0, style: TradeStyle.Day);
+        var today = await OpenAsync(host, a, second, "MSFT", DateTimeOffset.UtcNow.AddMinutes(-1));
+
+        await using var scope = host.Scope(TestHost.Principal(a.Id, a.Email!, Roles.User));
+        var repo = scope.ServiceProvider.GetRequiredService<ITradeRepository>();
+        var day = await repo.ListForJournalAsync(a.Id, new JournalFilter(Style: TradeStyle.Day), default);
+        var swing = await repo.ListForJournalAsync(a.Id, new JournalFilter(Style: TradeStyle.Swing), default);
+
+        day.Select(t => t.Id).Should().Contain(byHand, "a style set by hand is never changed");
+        swing.Select(t => t.Id).Should().NotContain(byHand);
+        if (TradeStyleRule.MarketDate(DateTimeOffset.UtcNow.AddMinutes(-1)) == TradeStyleRule.MarketDate(DateTimeOffset.UtcNow))
+        {
+            day.Select(t => t.Id).Should().Contain(today, "a trade opened today in New York is still a day trade");
+        }
+
+        (await repo.LastUsedPortfolioIdAsync(a.Id, default)).Should().Be(second);
     }
 
     private static async Task<Guid> OpenAsync(

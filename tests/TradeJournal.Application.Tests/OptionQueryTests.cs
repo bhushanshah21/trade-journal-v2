@@ -60,13 +60,14 @@ public sealed class OptionQueryTests
             Instrument = InstrumentType.Option,
             IsOption = true,
             Symbol = "AAPL",
-            ContractLabel = "AAPL 15 Jan 2027 200 C",
-            DisplayName = "AAPL 15 Jan 2027 200 C",
+            ContractLabel = "AAPL 2027-01-15 200 C",
+            DisplayName = "AAPL 2027-01-15 200 C",
             OptionType = (OptionType?)OptionType.Call,
             StrikePrice = (decimal?)200m,
             ExpirationDate = (DateOnly?)Expiry,
             Multiplier = 100,
-            DaysToExpiration = (int?)32,
+            DaysToExpiration = (int?)31, // days left on the day after the entry (ui-fixes)
+            DaysToExpirationAtEntry = (int?)32,
             PastExpiration = false,
             CanCloseAsExpired = false,
         });
@@ -135,10 +136,10 @@ public sealed class OptionQueryTests
         }
 
         dto.Fills.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Quantity = (decimal?)null, Fees = (decimal?)null, Price = 5m });
-        dto.Should().BeEquivalentTo(new { StrikePrice = (decimal?)200m, ExpirationDate = (DateOnly?)Expiry, Multiplier = 100, DaysToExpiration = (int?)32 });
+        dto.Should().BeEquivalentTo(new { StrikePrice = (decimal?)200m, ExpirationDate = (DateOnly?)Expiry, Multiplier = 100, DaysToExpiration = (int?)31, DaysToExpirationAtEntry = (int?)32 });
         dto.Targets.Should().ContainSingle().Which.Price.Should().Be(8m);
         dto.Stops.Should().ContainSingle().Which.Price.Should().Be(3m);
-        row.Should().BeEquivalentTo(new { ContractLabel = "AAPL 15 Jan 2027 200 C", StrikePrice = (decimal?)200m, Multiplier = 100, DaysToExpiration = (int?)32 });
+        row.Should().BeEquivalentTo(new { ContractLabel = "AAPL 2027-01-15 200 C", StrikePrice = (decimal?)200m, Multiplier = 100, DaysToExpiration = (int?)31 });
     }
 
     [Fact]
@@ -155,7 +156,7 @@ public sealed class OptionQueryTests
         var stocks = (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter(Instrument: InstrumentType.Stock)))).Items;
         var all = (await app.Dispatcher.Send(new ListMyTradesQuery(new JournalFilter()))).Items;
 
-        options.Should().HaveCount(2).And.OnlyContain(r => r.Instrument == InstrumentType.Option && r.ContractLabel == "AAPL 15 Jan 2027 200 C");
+        options.Should().HaveCount(2).And.OnlyContain(r => r.Instrument == InstrumentType.Option && r.ContractLabel == "AAPL 2027-01-15 200 C");
         options.Single(r => r.Id == open.Id).PastExpiration.Should().BeTrue();
         options.Single(r => r.Id == closed.Id).PastExpiration.Should().BeFalse();
         stocks.Should().ContainSingle().Which.Symbol.Should().Be("MSFT");

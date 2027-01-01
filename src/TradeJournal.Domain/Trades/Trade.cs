@@ -141,6 +141,9 @@ public sealed class Trade : IAuditable, IOwnedByUser, ISoftDeletable
     /// <summary>True once the user picked the style; the automatic Swing rule then never changes it.</summary>
     public bool StyleSetByUser { get; private set; }
 
+    /// <summary>The style to show now; see <see cref="TradeStyleRule.Effective"/>.</summary>
+    public TradeStyle EffectiveStyle(DateTimeOffset nowUtc) => TradeStyleRule.Effective(Style, StyleSetByUser, OpenedAtUtc, ClosedAtUtc, nowUtc);
+
     public TradeStatus Status { get; private set; }
 
     /// <summary>Time of the first entry fill; derived from the fills and stored for lists.</summary>

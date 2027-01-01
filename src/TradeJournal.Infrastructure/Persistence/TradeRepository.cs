@@ -15,7 +15,7 @@ namespace TradeJournal.Infrastructure.Persistence;
 /// <see cref="GetForUpdateAsync"/> or <see cref="Add"/> and closed by <see cref="SaveChangesAsync"/>, so a long-lived
 /// Blazor circuit never keeps stale tracked entities. Every read filters by owner.
 /// </summary>
-internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFactory) : ITradeRepository, IAsyncDisposable
+internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFactory, TimeProvider? timeProvider = null) : ITradeRepository, IAsyncDisposable
 {
     private AppDbContext? _unitOfWork;
 
@@ -24,7 +24,7 @@ internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFac
     {
         ArgumentNullException.ThrowIfNull(filter);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var query = await FilteredAsync(context, ownerUserId, filter, cancellationToken).ConfigureAwait(false);
+        var query = await FilteredAsync(context, ownerUserId, filter, (timeProvider ?? TimeProvider.System).GetUtcNow(), cancellationToken).ConfigureAwait(false);
         if (query is null)
         {
             return new PagedResult<Trade>([], 0, pageIndex, pageSize);
@@ -42,7 +42,7 @@ internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFac
     {
         ArgumentNullException.ThrowIfNull(filter);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var query = await FilteredAsync(context, ownerUserId, filter, cancellationToken).ConfigureAwait(false);
+        var query = await FilteredAsync(context, ownerUserId, filter, (timeProvider ?? TimeProvider.System).GetUtcNow(), cancellationToken).ConfigureAwait(false);
         if (query is null)
         {
             return [];
@@ -80,6 +80,17 @@ internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFac
         var context = await StartUnitOfWorkAsync(cancellationToken).ConfigureAwait(false);
         return await WithChildren(Owned(context, ownerUserId, includeDeleted))
             .SingleOrDefaultAsync(t => t.Id == id, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<Guid?> LastUsedPortfolioIdAsync(Guid ownerUserId, CancellationToken cancellationToken)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.Trades
+            .Where(t => t.OwnerUserId == ownerUserId && !t.IsDeleted)
+            .OrderByDescending(t => t.CreatedAtUtc)
+            .Select(t => (Guid?)t.PortfolioId)
+            .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -162,7 +173,7 @@ internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFac
     /// The owner's trades matching the stored part of the filter, or null when a tag or mistake id in it isn't one of the
     /// owner's labels of that kind (so it matches nothing).
     /// </summary>
-    private static async Task<IQueryable<Trade>?> FilteredAsync(AppDbContext context, Guid ownerUserId, JournalFilter filter, CancellationToken cancellationToken)
+    private static async Task<IQueryable<Trade>?> FilteredAsync(AppDbContext context, Guid ownerUserId, JournalFilter filter, DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
         var tags = filter.Tags.Distinct().ToList();
         var mistakes = filter.Mistakes.Distinct().ToList();
@@ -210,7 +221,14 @@ internal sealed class TradeRepository(IDbContextFactory<AppDbContext> contextFac
 
         if (filter.Style is { } style)
         {
-            query = query.Where(t => t.Style == style);
+            // Matches the style the list shows (TradeStyleRule.Effective): an open trade the user never styled that was
+            // opened before today in New York shows as Swing.
+            var startOfToday = TradeStyleRule.StartOfMarketDayUtc(nowUtc);
+            query = style == TradeStyle.Swing
+                ? query.Where(t => t.Style == TradeStyle.Swing
+                    || (!t.StyleSetByUser && t.ClosedAtUtc == null && t.OpenedAtUtc != null && t.OpenedAtUtc < startOfToday))
+                : query.Where(t => t.Style == style
+                    && !(!t.StyleSetByUser && t.ClosedAtUtc == null && t.OpenedAtUtc != null && t.OpenedAtUtc < startOfToday));
         }
 
         if (filter.SetupKey is { } setup)

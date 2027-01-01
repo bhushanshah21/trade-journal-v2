@@ -131,7 +131,7 @@ public sealed record OptionExpiration
     /// <summary>The latest expiration accepted today: 10 years after today's New York date.</summary>
     public static DateOnly LatestAllowed(DateTimeOffset nowUtc) => TradeStyleRule.MarketDate(nowUtc).AddYears(MaxYearsAhead);
 
-    public static string Format(DateOnly date) => date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+    public static string Format(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public override string ToString() => Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 

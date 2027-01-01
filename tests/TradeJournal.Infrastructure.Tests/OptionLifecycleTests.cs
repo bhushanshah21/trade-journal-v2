@@ -57,7 +57,7 @@ public sealed class OptionLifecycleTests(PostgresFixture fixture)
         root.GetProperty("Status").GetString().Should().Be("Planned");
 
         var dto = await SendAsync(host, owner, new GetMyTradeQuery(id));
-        dto.ContractLabel.Should().Be("AAPL 15 Jan 2027 200 C");
+        dto.ContractLabel.Should().Be("AAPL 2027-01-15 200 C");
         await using var raw = host.RawContext();
         (await raw.Trades.AsNoTracking().SingleAsync()).Should().BeEquivalentTo(new
         {
@@ -245,7 +245,7 @@ public sealed class OptionLifecycleTests(PostgresFixture fixture)
         (await repo.ListForOwnerAsync(owner.Id, new JournalFilter(Instrument: InstrumentType.Stock), 0, 10, default)).Items.Should().ContainSingle().Which.Symbol.Should().Be("MSFT");
 
         var rows = (await SendAsync(host, owner, new ListMyTradesQuery(new JournalFilter(Instrument: InstrumentType.Option)))).Items;
-        rows.Should().HaveCount(3).And.OnlyContain(r => r.ContractLabel == "AAPL 15 Jan 2027 200 C");
+        rows.Should().HaveCount(3).And.OnlyContain(r => r.ContractLabel == "AAPL 2027-01-15 200 C");
     }
 
     [Fact]
