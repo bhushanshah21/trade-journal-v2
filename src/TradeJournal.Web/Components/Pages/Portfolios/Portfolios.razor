@@ -10,9 +10,9 @@
 
 <PageTitle>Portfolios</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Class="mb-4">
     <MudText Typo="Typo.h4" HtmlTag="h1">Portfolios</MudText>
-    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="4">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="4">
         <MudSwitch T="bool" Value="_showDeleted" ValueChanged="OnShowDeletedChanged" Color="Color.Primary" Label="Show deleted" data-testid="show-deleted" />
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync" Disabled="_busy" data-testid="new-portfolio">New portfolio</MudButton>
     </MudStack>
@@ -33,12 +33,12 @@ else if (_items.Count == 0)
 }
 else
 {
-    <MudDataGrid T="PortfolioDto" Items="_items" Hover="true" Dense="true" Elevation="1" SortMode="SortMode.None"
+    <MudDataGrid T="PortfolioDto" Items="_items" Hover="true" Dense="true" Elevation="1" SortMode="SortMode.None" HorizontalScrollbar="true" Class="compact-grid"
                  RowClassFunc="@((p, _) => p.IsDeleted ? "portfolio-deleted" : string.Empty)" data-testid="portfolios-grid">
         <Columns>
             <PropertyColumn T="PortfolioDto" TProperty="string" Property="p => p.Name" Title="Name" />
             <PropertyColumn T="PortfolioDto" TProperty="string" Property="p => p.CurrencyCode" Title="Currency" />
-            <TemplateColumn T="PortfolioDto" Title="Starting balance">
+            <TemplateColumn T="PortfolioDto" Title="Starting balance" HeaderClass="num" CellClass="num">
                 <CellTemplate>
                     @if (context.Item.AmountsHidden)
                     {
@@ -51,7 +51,7 @@ else
                 </CellTemplate>
             </TemplateColumn>
             <TemplateColumn T="PortfolioDto" Title="Created">
-                <CellTemplate>@Time.Format(context.Item.CreatedAtUtc)</CellTemplate>
+                <CellTemplate>@Time.FormatDate(context.Item.CreatedAtUtc)</CellTemplate>
             </TemplateColumn>
             <TemplateColumn T="PortfolioDto" Title="" CellStyle="text-align:right">
                 <CellTemplate>
@@ -113,12 +113,10 @@ else
 
     private async Task DeleteAsync(PortfolioDto portfolio)
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync(
-            "Delete portfolio",
+        var confirmed = await DialogService.ConfirmAsync("Delete portfolio",
             $"Delete {portfolio.Name}? You can restore it from Show deleted.",
-            yesText: "Delete",
-            cancelText: "Cancel");
-        if (confirmed != true)
+            "Delete");
+        if (!confirmed)
         {
             return;
         }

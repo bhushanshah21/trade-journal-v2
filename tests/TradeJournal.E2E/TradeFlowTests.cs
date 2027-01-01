@@ -155,7 +155,7 @@ internal static class TradeSteps
         await PortfolioSteps.FillAsync(page, "target-percent-1", "50");
         await PortfolioSteps.FillAsync(page, "target-price-2", "120");
         await PortfolioSteps.FillAsync(page, "target-percent-2", "50");
-        await Assertions.Expect(page.GetByTestId("target-r-1")).ToHaveTextAsync("2.0R");
+        await Assertions.Expect(page.GetByTestId("target-r-1")).ToHaveTextAsync("2.00R");
         await page.GetByTestId("save-trade").ClickAsync();
         await page.WaitForURLAsync(new System.Text.RegularExpressions.Regex("/trades/[0-9a-f-]{36}$"));
         await Assertions.Expect(page.GetByTestId("trade-title")).ToHaveTextAsync(symbol);

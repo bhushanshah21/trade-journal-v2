@@ -15,7 +15,7 @@
 <MudPaper Class="pa-4 mb-4" Elevation="1">
     <MudGrid Spacing="2">
         <MudItem xs="12" sm="6" md="3">
-            <MudSelect T="Guid?" Label="User" Value="_userId" ValueChanged="OnUserChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" data-testid="filter-user">
+            <MudSelect T="Guid?" Label="User" Value="_userId" ValueChanged="OnUserChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-user">
                 @foreach (var user in _users)
                 {
                     <MudSelectItem T="Guid?" Value="@user.Id">@user.Email</MudSelectItem>
@@ -23,7 +23,7 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
-            <MudSelect T="AuditAction?" Label="Action" Value="_action" ValueChanged="OnActionChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" data-testid="filter-action">
+            <MudSelect T="AuditAction?" Label="Action" Value="_action" ValueChanged="OnActionChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-action">
                 @foreach (var action in AuditActions.All)
                 {
                     <MudSelectItem T="AuditAction?" Value="@action">@action</MudSelectItem>
@@ -31,7 +31,7 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
-            <MudSelect T="string" Label="Entity type" Value="_entityType" ValueChanged="OnEntityTypeChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" data-testid="filter-entity">
+            <MudSelect T="string" Label="Entity type" Value="_entityType" ValueChanged="OnEntityTypeChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-entity">
                 @foreach (var type in _entityTypes)
                 {
                     <MudSelectItem T="string" Value="@type">@type</MudSelectItem>
@@ -48,7 +48,7 @@
              RowClick="OpenDetailsAsync" RowStyle="cursor:pointer" Elevation="1" data-testid="audit-grid">
     <Columns>
         <TemplateColumn T="AuditEntryDto" Title="When" Sortable="false">
-            <CellTemplate>@Time.Format(context.Item.OccurredAtUtc)</CellTemplate>
+            <CellTemplate>@Time.FormatWithSeconds(context.Item.OccurredAtUtc)</CellTemplate>
         </TemplateColumn>
         <PropertyColumn T="AuditEntryDto" TProperty="string" Property="x => x.UserName ?? string.Empty" Title="User" Sortable="false" />
         <PropertyColumn T="AuditEntryDto" TProperty="AuditAction" Property="x => x.Action" Title="Action" Sortable="false" />

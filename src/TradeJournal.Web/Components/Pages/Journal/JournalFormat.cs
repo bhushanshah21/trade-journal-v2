@@ -18,14 +18,13 @@ public static class JournalFormat
     public static Color LabelColor(LabelKind kind) => kind == LabelKind.Mistake ? Color.Warning : Color.Primary;
 
     /// <summary>An R figure such as "1.25R", or a dash when there's none.</summary>
-    public static string R(decimal? r) => r is { } v ? v.ToString("0.00", Invariant) + "R" : TradeFormat.None;
+    public static string R(decimal? r) => r is { } v ? TradeFormat.FormatR(v) : TradeFormat.None;
 
     /// <summary>A ratio such as profit factor, to two places.</summary>
     public static string Ratio(decimal? value) => value is { } v ? v.ToString("0.00", Invariant) : TradeFormat.None;
 
     /// <summary>A money amount with its currency code, for example "USD 1,234.50"; "Hidden" when the server withheld it.</summary>
-    public static string Money(decimal? amount, string currencyCode, bool amountsHidden) =>
-        amount is null ? TradeFormat.Money(null, currencyCode, amountsHidden) : $"{currencyCode} {TradeFormat.Money(amount, currencyCode, amountsHidden)}";
+    public static string Money(decimal? amount, string currencyCode, bool amountsHidden) => TradeFormat.MoneyWithCode(amount, currencyCode, amountsHidden);
 
     /// <summary>Amounts in several currencies, never added together.</summary>
     public static string Money(IReadOnlyList<CurrencyAmount> amounts, bool amountsHidden)

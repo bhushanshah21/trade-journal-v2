@@ -91,12 +91,10 @@ else
     {
         var kind = JournalMessages.KindName(label.Kind);
         var trades = label.TradeCount == 1 ? "1 trade" : $"{label.TradeCount} trades";
-        var confirmed = await DialogService.ShowMessageBoxAsync(
-            $"Delete {kind}",
+        var confirmed = await DialogService.ConfirmAsync($"Delete {kind}",
             $"Delete the {kind} {label.Name}? It is removed from {trades}. This can't be undone.",
-            yesText: "Delete",
-            cancelText: "Cancel");
-        if (confirmed != true)
+            "Delete");
+        if (!confirmed)
         {
             return;
         }

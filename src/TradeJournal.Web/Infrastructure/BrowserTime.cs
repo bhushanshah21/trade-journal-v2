@@ -29,8 +29,17 @@ public sealed class BrowserTime(IJSRuntime js)
 
     public DateTimeOffset ToLocal(DateTimeOffset utc) => TimeZoneInfo.ConvertTime(utc, Zone);
 
+    /// <summary>A date and time without seconds, for example "2026-12-02 14:27".</summary>
     public string Format(DateTimeOffset utc) =>
+        ToLocal(utc).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>A date and time with seconds, for the audit trail where the order of events within a minute matters.</summary>
+    public string FormatWithSeconds(DateTimeOffset utc) =>
         ToLocal(utc).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The local date alone, for example "2026-12-02".</summary>
+    public string FormatDate(DateTimeOffset utc) =>
+        ToLocal(utc).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Start of the given local calendar day, in UTC.</summary>
     public DateTimeOffset StartOfLocalDayUtc(DateTime localDate) => ToUtc(localDate.Date);

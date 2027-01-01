@@ -14,8 +14,8 @@ Fix the 10 UI issues the screenshot review found, so the dashboard build starts 
   - Prices a user typed (fill prices, stops, targets, planned entry) show as typed, 2 to 4 places.
   - Computed prices (average entry and exit) show 2 places, or 4 when below 1.00 (cheap option premiums).
   - R always shows 2 places: `0.00R`.
-  - Money shows the currency code everywhere except on a single trade's page, where the header already names the currency: `USD 208.00` in lists, journal cards and stats; `208.00` on the trade page and its fills table. JPY keeps 0 places.
-  - Times drop seconds: `2026-12-02 14:27`.
+  - Money shows the currency code everywhere except where the same page or row already names it: `USD 208.00` in the trades list, journal cards and stats tiles and breakdowns; `208.00` on the trade page (its header names the currency), in the stats "By currency" table and the portfolios table (both have a Currency column). JPY keeps 0 places.
+  - Times drop seconds: `2026-12-02 14:27`. The trades list shows dates only, with the time in a tooltip. The admin audit trail keeps seconds, because the order of events within a minute matters there.
   - Dates are `yyyy-MM-dd` everywhere, including option contract labels: `AAPL 2027-01-08 210 C`.
 - **Trade page save buttons (issue 9).** The three sections keep their own Save buttons (each is its own command and audit row), but each button is disabled until its section changes, the section shows "Unsaved changes" while it differs from what's saved, and leaving the page with unsaved changes asks first.
 - **Closed trades (issue 9).** The open quantity tile shows only while a trade is open or planned; a closed trade's stop tile reads "Final stop" and its stop history chip reads "Final".
@@ -39,10 +39,10 @@ Fix the 10 UI issues the screenshot review found, so the dashboard build starts 
 
 ## UI changes
 1. **Phone width:** header rows (`MudStack Row`) wrap on small screens; trade page title and chips wrap under the symbol with actions on their own row; tables (fills, stops, portfolios, stats) sit in a horizontally scrolling wrapper; the trades grid scrolls inside its card; tiles use `xs=6`.
-2. **Trades table:** fewer, tighter columns: Symbol (with Past expiration chip under it), Status, Direction and Style merged into one "Side" cell (`Long · Swing`), Opened and Closed as dates on one line each (time in a tooltip), Avg entry, Avg exit, P&L, P&L %, R, Held, DTE (when shown). Tags show at most two chips plus "+N". Cells don't wrap (`white-space: nowrap`); the grid scrolls inside its card when it still doesn't fit.
+2. **Trades table:** one line per row: Symbol (with a Past expiration icon and tooltip beside it), Side (`Long · Swing`, direction and style merged), Status, Opened and Closed as dates (time in a tooltip), Avg entry, Avg exit, P&L, P&L %, R, Held, DTE (when shown), then Tags last with one chip plus "+N" (the rest in a tooltip). Numbers are right-aligned, cells don't wrap and padding is tighter; the empty Restore column only shows with Show deleted. The grid scrolls inside its card when it still doesn't fit (with Show DTE on, or on a phone, where the symbol column stays in view).
 3. **DTE:** header chip and list column show days left (chip hidden on closed trades, tile labelled "DTE at close"); Contract tab shows "DTE at entry".
 4. **Formats:** as above, via `TradeFormat`, `JournalFormat` and `BrowserTime`.
-5. **Stats:** "By currency" table scrolls in its card and drops to full width below `lg`; Max drawdown joins the tile row (7 tiles at `xs=6 sm=4 md` auto-fit, no orphan); breakdown tabs scroll with arrows and short titles ("Setup", "Tag", …); R distribution shows counts once (chips removed, counts in the bar labels); largest win and loss are four rows, each with its trade.
+5. **Stats:** "By currency" gets its own full-width card under the tiles (and scrolls inside it when narrow); the 7 tiles sit in one auto-fitting row (two per row on a phone); Figures sits beside R distribution and the two equity curves sit side by side; breakdown tabs use short titles ("Setup", "Tag", …) and narrower tabs so all ten fit at desktop width; R distribution shows counts once (chips removed, counts in the bar labels); largest win and loss are four rows, each naming its trade.
 6. **Journal:** cards are full width within each day with a horizontal layout on `md` and up (title and labels left, figures middle, notes and thumbnail right), so the page is about half as long.
 7. **Filter bar:** toggle groups are the same height as the dense fields (40 px); the audit page's date box matches; on phones the filters fold behind a "Filters" button showing how many are set.
 8. **Style:** `Long · Swing (auto)` from the effective style.

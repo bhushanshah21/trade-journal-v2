@@ -11,9 +11,9 @@
 
 <PageTitle>Journal</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Class="mb-4">
     <MudText Typo="Typo.h4" HtmlTag="h1">Journal</MudText>
-    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
         <MudButton Href="/journal/labels" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Label" data-testid="manage-labels">Tags and mistakes</MudButton>
         <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade" />
     </MudStack>
@@ -44,75 +44,70 @@ else
 {
     @foreach (var day in _page.Items.GroupBy(c => DateOnly.FromDateTime(Time.ToLocal(c.OpenedAtUtc ?? c.CreatedAtUtc).DateTime)))
     {
-        <MudText Typo="Typo.h6" Class="mt-4 mb-2" data-testid="journal-day">@JournalFormat.Day(day.Key)</MudText>
-        <MudGrid Spacing="2">
+        <MudText Typo="Typo.subtitle1" Class="mt-3 mb-1" Style="font-weight:500" data-testid="journal-day">@JournalFormat.Day(day.Key)</MudText>
+        <MudStack Spacing="2">
             @foreach (var card in day)
             {
-                <MudItem xs="12" md="6" lg="4">
-                    <MudCard Elevation="1" data-testid="journal-card">
-                        <MudCardHeader>
-                            <CardHeaderContent>
-                                @if (card.IsDeleted)
-                                {
-                                    <MudText Typo="Typo.h6" data-testid="journal-card-title">@card.DisplayName</MudText>
-                                }
-                                else
-                                {
-                                    <MudLink Href="@($"/trades/{card.Id}")" Typo="Typo.h6" data-testid="journal-card-title">@card.DisplayName</MudLink>
-                                }
-                                <MudText Typo="Typo.body2">@card.PortfolioName (@card.CurrencyCode)</MudText>
-                            </CardHeaderContent>
-                            <CardHeaderActions>
-                                <MudChip T="string" Size="Size.Small">@TradeFormat.Direction(card.Direction)</MudChip>
-                                <MudChip T="string" Size="Size.Small" Color="@TradeFormat.StatusColor(card.Status)" data-testid="journal-card-status">@card.Status</MudChip>
-                                @if (card.IsDeleted)
-                                {
-                                    <MudChip T="string" Size="Size.Small">Deleted</MudChip>
-                                }
-                            </CardHeaderActions>
-                        </MudCardHeader>
-                        <MudCardContent Class="pt-0">
-                            @if (card.Setup is not null)
-                            {
-                                <MudText Typo="Typo.body2" data-testid="journal-card-setup"><strong>Setup:</strong> @card.Setup</MudText>
-                            }
-                            @if (card.Labels.Count > 0)
-                            {
-                                <div class="my-1">
-                                    @foreach (var label in card.Labels)
+                @* One wide card per trade: who and what on the left, figures, notes, then the first screenshot on the right. On a
+                   phone the parts stack. *@
+                <MudCard Elevation="1" data-testid="journal-card">
+                    <MudCardContent Class="py-3">
+                        <MudGrid Spacing="2">
+                            <MudItem xs="12" md="4">
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
+                                    @if (card.IsDeleted)
                                     {
-                                        <MudChip T="string" Size="Size.Small" Color="@JournalFormat.LabelColor(label.Kind)" data-testid="journal-card-label">@label.Name</MudChip>
+                                        <MudText Typo="Typo.h6" data-testid="journal-card-title">@card.DisplayName</MudText>
                                     }
+                                    else
+                                    {
+                                        <MudLink Href="@($"/trades/{card.Id}")" Typo="Typo.h6" data-testid="journal-card-title">@card.DisplayName</MudLink>
+                                    }
+                                    <MudChip T="string" Size="Size.Small" Class="ma-0">@TradeFormat.Direction(card.Direction) · @card.Style</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Class="ma-0" Color="@TradeFormat.StatusColor(card.Status)" data-testid="journal-card-status">@card.Status</MudChip>
+                                    @if (card.IsDeleted)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Class="ma-0">Deleted</MudChip>
+                                    }
+                                </MudStack>
+                                <MudText Typo="Typo.body2">@card.PortfolioName (@card.CurrencyCode)</MudText>
+                                @if (card.Setup is not null)
+                                {
+                                    <MudText Typo="Typo.body2" data-testid="journal-card-setup"><strong>Setup:</strong> @card.Setup</MudText>
+                                }
+                                @if (card.Labels.Count > 0 || card.Rating is not null)
+                                {
+                                    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1" Class="mt-1">
+                                        @foreach (var label in card.Labels)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Class="ma-0" Color="@JournalFormat.LabelColor(label.Kind)" data-testid="journal-card-label">@label.Name</MudChip>
+                                        }
+                                        @if (card.Rating is { } rating)
+                                        {
+                                            <MudRating SelectedValue="rating" ReadOnly="true" Size="Size.Small" data-testid="journal-card-rating" />
+                                        }
+                                    </MudStack>
+                                }
+                            </MudItem>
+                            <MudItem xs="12" sm="4" md="2">
+                                <div class="journal-figures">
+                                    <span>R</span><strong data-testid="journal-card-r">@JournalFormat.R(card.RMultiple)</strong>
+                                    <span>P&amp;L %</span><strong data-testid="journal-card-pnl-percent">@TradeFormat.Percent(card.PnlPercent)</strong>
+                                    <span>P&amp;L</span><strong data-testid="journal-card-pnl">@TradeFormat.MoneyWithCode(card.NetPnl, card.CurrencyCode, card.AmountsHidden)</strong>
                                 </div>
-                            }
-                            @if (card.Rating is { } rating)
-                            {
-                                <MudRating SelectedValue="rating" ReadOnly="true" Size="Size.Small" data-testid="journal-card-rating" />
-                            }
-                            <MudSimpleTable Dense="true" Elevation="0" Class="my-1">
-                                <tbody>
-                                    <tr>
-                                        <td>R</td>
-                                        <td data-testid="journal-card-r">@JournalFormat.R(card.RMultiple)</td>
-                                        <td>P&amp;L %</td>
-                                        <td data-testid="journal-card-pnl-percent">@TradeFormat.Percent(card.PnlPercent)</td>
-                                    </tr>
-                                    <tr>
-                                        <td>P&amp;L $</td>
-                                        <td colspan="3" data-testid="journal-card-pnl">@TradeFormat.Money(card.NetPnl, card.CurrencyCode, card.AmountsHidden)</td>
-                                    </tr>
-                                </tbody>
-                            </MudSimpleTable>
-                            @if (card.NotesExcerpt is not null)
-                            {
-                                <MudText Typo="Typo.body2" Style="white-space:pre-line" data-testid="journal-card-notes">@card.NotesExcerpt</MudText>
-                            }
+                            </MudItem>
+                            <MudItem xs="12" sm="8" md="@(card.FirstScreenshot is null ? 6 : 3)">
+                                @if (card.NotesExcerpt is not null)
+                                {
+                                    <MudText Typo="Typo.body2" Style="white-space:pre-line" data-testid="journal-card-notes">@card.NotesExcerpt</MudText>
+                                }
+                            </MudItem>
                             @if (card.FirstScreenshot is { } shot)
                             {
-                                <div class="mt-2">
+                                <MudItem xs="12" md="3">
                                     @if (!card.ScreenshotsDeferred || _shown.Contains(shot.Id))
                                     {
-                                        <MudImage Src="@shot.Url" Alt="@(shot.Caption ?? "Screenshot")" Fluid="true" ObjectFit="ObjectFit.Contain" Height="160"
+                                        <MudImage Src="@shot.Url" Alt="@(shot.Caption ?? "Screenshot")" Fluid="true" ObjectFit="ObjectFit.Contain" Height="100"
                                                   UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "journal-card-screenshot" })" />
                                     }
                                     else
@@ -126,13 +121,13 @@ else
                                     {
                                         <MudText Typo="Typo.caption">@card.ScreenshotCount screenshots</MudText>
                                     }
-                                </div>
+                                </MudItem>
                             }
-                        </MudCardContent>
-                    </MudCard>
-                </MudItem>
+                        </MudGrid>
+                    </MudCardContent>
+                </MudCard>
             }
-        </MudGrid>
+        </MudStack>
     }
 
     @if (PageCount > 1)

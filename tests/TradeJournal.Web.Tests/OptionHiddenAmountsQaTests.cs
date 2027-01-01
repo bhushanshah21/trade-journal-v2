@@ -42,7 +42,7 @@ public sealed class OptionHiddenAmountsQaTests : WebTestContext
         var cut = Render<Trades>();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=trade-pnl]").TextContent.Trim().Should().Be("Hidden"));
-        cut.Find("[data-testid=trade-symbol]").TextContent.Trim().Should().Be("AAPL 15 Jan 2027 200 C");
+        cut.Find("[data-testid=trade-symbol]").TextContent.Trim().Should().Be("AAPL 2027-01-15 200 C");
         cut.Markup.Should().Contain("20.00%", "P&L % still shows while amounts are hidden");
         foreach (var number in HiddenNumbers)
         {
@@ -66,11 +66,11 @@ public sealed class OptionHiddenAmountsQaTests : WebTestContext
         cut.Find("[data-testid=metric-gross-pnl]").TextContent.Should().Be("Hidden");
         cut.Find("[data-testid=metric-fees]").TextContent.Should().Be("Hidden");
         cut.Find("[data-testid=metric-risk]").TextContent.Should().Be("Hidden");
-        cut.Find("[data-testid=metric-open-quantity]").TextContent.Should().Be("Hidden");
+        cut.FindAll("[data-testid=metric-open-quantity]").Should().BeEmpty("a closed trade has no open quantity tile (ui-fixes 13)");
         cut.Find("[data-testid=metric-pnl-percent]").TextContent.Should().Be("20.00%");
         cut.Find("[data-testid=metric-avg-entry]").TextContent.Should().Be("5.00");
         cut.Find("[data-testid=metric-avg-exit]").TextContent.Should().Be("6.00");
-        cut.Find("[data-testid=metric-r]").TextContent.Should().Be("0.5R");
+        cut.Find("[data-testid=metric-r]").TextContent.Should().Be("0.50R");
         foreach (var number in HiddenNumbers)
         {
             HiddenMarkup.WithoutGuids(cut.Markup).Should().NotContain(number);

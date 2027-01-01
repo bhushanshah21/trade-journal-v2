@@ -24,7 +24,7 @@
         {
             <MudSimpleTable Dense="true" Class="mb-4" data-testid="audit-meta">
                 <tbody>
-                    <tr><th>When</th><td>@Time.Format(_entry.OccurredAtUtc)</td></tr>
+                    <tr><th>When</th><td>@Time.FormatWithSeconds(_entry.OccurredAtUtc)</td></tr>
                     <tr><th>User</th><td>@(_entry.UserName ?? "(anonymous)")</td></tr>
                     <tr><th>Action</th><td>@_entry.Action</td></tr>
                     <tr><th>Entity</th><td>@_entry.EntityType @_entry.EntityKey</td></tr>

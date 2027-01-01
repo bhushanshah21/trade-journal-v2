@@ -42,7 +42,7 @@ public sealed class JournalPagesTests : WebTestContext
         card.QuerySelectorAll("[data-testid=journal-card-label]").Select(e => e.TextContent.Trim()).Should().Equal("Breakout", "Chased entry");
         card.QuerySelector("[data-testid=journal-card-r]")!.TextContent.Should().Be("2.00R");
         card.QuerySelector("[data-testid=journal-card-pnl-percent]")!.TextContent.Should().Be("10.00%");
-        card.QuerySelector("[data-testid=journal-card-pnl]")!.TextContent.Should().Be("1,000.00");
+        card.QuerySelector("[data-testid=journal-card-pnl]")!.TextContent.Should().Be("USD 1,000.00");
         card.QuerySelector("[data-testid=journal-card-notes]")!.TextContent.Should().Contain("Clean break.").And.Contain("Held to target.");
     }
 

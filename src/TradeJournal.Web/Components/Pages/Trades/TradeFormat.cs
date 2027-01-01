@@ -32,12 +32,28 @@ public static class TradeFormat
     public static string Shares(decimal? quantity, bool amountsHidden) =>
         quantity is { } q ? q.ToString("#,0.####", Invariant) : amountsHidden ? Hidden : None;
 
+    /// <summary>A price the user typed (fill, stop, target, planned entry): as typed, 2 to 4 places.</summary>
     public static string Price(decimal? price) => price is { } p ? p.ToString("#,0.00##", Invariant) : None;
+
+    /// <summary>A worked-out price such as an average entry: 2 places, or up to 4 below 1.00 so cheap premiums keep their detail.</summary>
+    public static string Average(decimal? price) => price switch
+    {
+        null => None,
+        { } p when Math.Abs(p) < 1m => decimal.Round(p, 4, MidpointRounding.AwayFromZero).ToString("#,0.00##", Invariant),
+        { } p => decimal.Round(p, 2, MidpointRounding.AwayFromZero).ToString("#,0.00", Invariant),
+    };
+
+    /// <summary>A money amount with its currency code, for example "USD 1,234.50", for pages that show more than one trade; "Hidden" (never with a code) when the server withheld it.</summary>
+    public static string MoneyWithCode(decimal? amount, string currencyCode, bool amountsHidden) =>
+        amount is null ? Money(null, currencyCode, amountsHidden) : $"{currencyCode} {Money(amount, currencyCode, amountsHidden)}";
 
     public static string Percent(decimal? percent) => percent is { } p ? p.ToString("0.00", Invariant) + "%" : None;
 
-    /// <summary>An R multiple, or "No stop" when the trade has no stop to measure risk against.</summary>
-    public static string R(decimal? r, bool hasStop) => r is { } v ? v.ToString("0.0#", Invariant) + "R" : hasStop ? None : NoStop;
+    /// <summary>An R multiple to two places, such as "2.02R" or "0.00R", or "No stop" when the trade has no stop to measure risk against.</summary>
+    public static string R(decimal? r, bool hasStop) => r is { } v ? FormatR(v) : hasStop ? None : NoStop;
+
+    /// <summary>The one R format: two places and an R, for example "-1.35R".</summary>
+    public static string FormatR(decimal r) => decimal.Round(r, 2, MidpointRounding.AwayFromZero).ToString("0.00", Invariant) + "R";
 
     /// <summary>Risk % needs a stop too.</summary>
     public static string RiskPercent(decimal? percent, bool hasStop) => percent is not null ? Percent(percent) : hasStop ? None : NoStop;

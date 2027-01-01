@@ -52,7 +52,7 @@ public sealed class OptionFlowTests(AppFixture app)
         await Assertions.Expect(page.GetByTestId("metric-net-pnl")).ToHaveTextAsync("800.00");
         await Assertions.Expect(page.GetByTestId("metric-pnl-percent")).ToHaveTextAsync("80.00%");
         await Assertions.Expect(page.GetByTestId("metric-account-percent")).ToHaveTextAsync("3.20%");
-        await Assertions.Expect(page.GetByTestId("metric-r")).ToHaveTextAsync("2.0R");
+        await Assertions.Expect(page.GetByTestId("metric-r")).ToHaveTextAsync("2.00R");
         await Steps.SignOutAsync(page);
 
         // The admin sees three fill creates and the contract on the trade's create row.
@@ -110,7 +110,7 @@ public sealed class OptionFlowTests(AppFixture app)
         await Assertions.Expect(page.GetByTestId("fill-row-reason")).ToHaveTextAsync(["Trade", "Expired"]);
         await Assertions.Expect(page.GetByTestId("fill-row-side")).ToHaveTextAsync(["Sell to open", "Buy to close"]);
         await Assertions.Expect(page.GetByTestId("metric-net-pnl")).ToHaveTextAsync("400.00");
-        await Assertions.Expect(page.GetByTestId("metric-r")).ToHaveTextAsync("1.0R");
+        await Assertions.Expect(page.GetByTestId("metric-r")).ToHaveTextAsync("1.00R");
         await Assertions.Expect(page.GetByTestId("trade-past-expiration")).ToHaveCountAsync(0);
     }
 
