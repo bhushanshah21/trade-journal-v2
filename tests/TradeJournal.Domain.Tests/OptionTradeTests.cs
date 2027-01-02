@@ -22,7 +22,7 @@ public sealed class OptionTradeTests
         t.ExpirationDate.Should().Be(new DateOnly(2027, 1, 15));
         t.Multiplier.Should().Be(100);
         t.Contract.Should().Be(Contract(OptionType.Call, 200m));
-        t.DisplayName.Should().Be("AAPL 15 Jan 2027 200 C");
+        t.DisplayName.Should().Be("AAPL 2027-01-15 200 C");
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class OptionTradeTests
         t.OptionType.Should().Be(OptionType.Call);
         t.Multiplier.Should().Be(100);
         t.UpdatedAtUtc.Should().Be(Now);
-        t.DisplayName.Should().Be("AAPL 19 Feb 2027 210 C");
+        t.DisplayName.Should().Be("AAPL 2027-02-19 210 C");
     }
 
     [Fact]

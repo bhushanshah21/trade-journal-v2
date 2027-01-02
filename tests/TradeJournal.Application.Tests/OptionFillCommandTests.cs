@@ -152,7 +152,7 @@ public sealed class OptionFillCommandTests
         app.Clock.UtcNow = new DateTimeOffset(2027, 1, 20, 14, 0, 0, TimeSpan.Zero);
         var newYorkJan16 = new DateTimeOffset(2027, 1, 16, 10, 0, 0, TimeSpan.FromHours(-5));
         await FluentActions.Awaiting(() => app.Dispatcher.Send(new AddFillCommand(id, FillSide.Buy, 1m, null, 1m, 0m, newYorkJan16, Version(app, id))))
-            .Should().ThrowAsync<BusinessRuleException>().WithMessage("This option expired on 15 Jan 2027.");
+            .Should().ThrowAsync<BusinessRuleException>().WithMessage("This option expired on 2027-01-15.");
         app.Trades.Saves.Should().Be(saves);
 
         await app.Dispatcher.Send(new CloseAsExpiredCommand(id, Version(app, id)));

@@ -50,7 +50,7 @@ public sealed class TradePagesTests : WebTestContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=trade-symbol]").TextContent.Should().Be("AAPL"));
         cut.Find("[data-testid=trade-symbol]").GetAttribute("href").Should().Be($"/trades/{trade.Id}");
         cut.Find("[data-testid=trade-status]").TextContent.Should().Contain("Closed");
-        cut.Find("[data-testid=trade-pnl]").TextContent.Trim().Should().Be("990.00");
+        cut.Find("[data-testid=trade-pnl]").TextContent.Trim().Should().Be("USD 990.00");
         cut.Markup.Should().Contain("1.98R");
     }
 
@@ -126,7 +126,7 @@ public sealed class TradePagesTests : WebTestContext
         cut.Find("[data-testid=target-price-1]").Change("110");
         cut.Find("[data-testid=target-percent-1]").Change("50");
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=target-r-1]").TextContent.Should().Be("2.0R"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=target-r-1]").TextContent.Should().Be("2.00R"));
         await cut.Find("[data-testid=save-trade]").ClickAsync(new());
 
         cut.WaitForAssertion(() => Trades.Items.Should().ContainSingle());
@@ -177,7 +177,7 @@ public sealed class TradePagesTests : WebTestContext
         var cut = RenderDetail(trade.Id).Page;
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=metric-net-pnl]").TextContent.Should().Be("Hidden"));
-        cut.Find("[data-testid=metric-open-quantity]").TextContent.Should().Be("Hidden");
+        cut.FindAll("[data-testid=metric-open-quantity]").Should().BeEmpty("a closed trade has no open quantity tile (ui-fixes 13)");
         cut.Find("[data-testid=metric-risk]").TextContent.Should().Be("Hidden");
         cut.FindAll("[data-testid=fill-row-quantity]").Should().OnlyContain(e => e.TextContent == "Hidden");
         cut.Find("[data-testid=metric-pnl-percent]").TextContent.Should().EndWith("%");

@@ -46,7 +46,7 @@ public sealed class TradeMapper(
                 portfolio?.CurrencyCode ?? Currency.Default.Code,
                 t.Symbol,
                 t.Direction,
-                t.Style,
+                t.EffectiveStyle(now),
                 t.Status,
                 t.CreatedAtUtc,
                 t.OpenedAtUtc,
@@ -93,7 +93,7 @@ public sealed class TradeMapper(
             trade.Instrument,
             trade.Symbol,
             trade.Direction,
-            trade.Style,
+            trade.EffectiveStyle(now),
             trade.StyleSetByUser,
             trade.Status,
             trade.PlannedEntryPrice,
@@ -132,6 +132,7 @@ public sealed class TradeMapper(
             Labels = LabelsOf(trade, labelsById),
             Screenshots = trade.Screenshots.Select(ScreenshotDto.From).ToList(),
             ScreenshotsDeferred = hide,
+            DaysToExpirationAtEntry = metrics.DaysToExpirationAtEntry,
         };
     }
 
@@ -155,7 +156,7 @@ public sealed class TradeMapper(
                 t.Instrument,
                 t.DisplayName,
                 t.Direction,
-                t.Style,
+                t.EffectiveStyle(now),
                 t.Status,
                 t.Setup,
                 LabelsOf(t, labelsById),

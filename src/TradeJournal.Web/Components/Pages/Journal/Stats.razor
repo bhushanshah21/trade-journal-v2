@@ -38,7 +38,7 @@ else
     }
     else
     {
-        <MudGrid Spacing="2" Class="mb-4" data-testid="stats-tiles">
+        <div class="tile-row mb-4" data-testid="stats-tiles">
             @Tile("Trades", JournalFormat.Count(s.Trades), "stat-trades")
             @Tile("Win rate", TradeFormat.Percent(s.WinRate), "stat-win-rate")
             @Tile("Net P&L", NetPnl(s), "stat-net-pnl")
@@ -46,10 +46,38 @@ else
             @Tile("Expectancy", JournalFormat.R(s.ExpectancyR), "stat-expectancy")
             @Tile("Total R", JournalFormat.R(s.TotalR), "stat-total-r")
             @Tile("Max drawdown", JournalFormat.R(s.MaxDrawdownR), "stat-max-drawdown")
-        </MudGrid>
+        </div>
 
         <MudGrid Spacing="2" Class="mb-4">
-            <MudItem xs="12" md="6">
+            <MudItem xs="12">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudText Typo="Typo.h6" GutterBottom="true">By currency</MudText>
+                    <div class="table-scroll">
+                    <MudSimpleTable Dense="true" Elevation="0" Class="compact-table" data-testid="stats-currencies">
+                        <thead>
+                            <tr><th>Currency</th><th class="num">Trades</th><th class="num">Net P&amp;L</th><th class="num">Fees</th><th class="num">Avg win</th><th class="num">Avg loss</th><th class="num">Largest win</th><th class="num">Largest loss</th><th class="num">Profit factor</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in s.CurrencyTotals)
+                            {
+                                <tr data-testid="currency-row">
+                                    <td data-testid="currency-code">@c.CurrencyCode</td>
+                                    <td class="num">@c.Trades</td>
+                                    <td class="num" data-testid="currency-net-pnl">@TradeFormat.Money(c.NetPnl, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td class="num" data-testid="currency-fees">@TradeFormat.Money(c.Fees, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td class="num">@TradeFormat.Money(c.AverageWin, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td class="num">@TradeFormat.Money(c.AverageLoss, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td class="num">@TradeFormat.Money(c.LargestWin, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td class="num">@TradeFormat.Money(c.LargestLoss, c.CurrencyCode, s.AmountsHidden)</td>
+                                    <td class="num" data-testid="currency-profit-factor">@ProfitFactor(c)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                    </div>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" lg="6">
                 <MudPaper Class="pa-4" Elevation="1">
                     <MudText Typo="Typo.h6" GutterBottom="true">Figures</MudText>
                     <MudSimpleTable Dense="true" Elevation="0" data-testid="stats-details">
@@ -58,8 +86,10 @@ else
                             @Row("Average win %", TradeFormat.Percent(s.AverageWinPercent), "stat-avg-win-percent")
                             @Row("Average loss %", TradeFormat.Percent(s.AverageLossPercent), "stat-avg-loss-percent")
                             @Row("Average P&L %", TradeFormat.Percent(s.AveragePnlPercent), "stat-avg-pnl-percent")
-                            @Row("Largest win", $"{JournalFormat.R(s.LargestWinR)} · {TradeFormat.Percent(s.LargestWinPercent)}", "stat-largest-win")
-                            @Row("Largest loss", $"{JournalFormat.R(s.LargestLossR)} · {TradeFormat.Percent(s.LargestLossPercent)}", "stat-largest-loss")
+                            @Row("Largest win (R)", WithTrade(JournalFormat.R(s.LargestWinR), s.LargestWinRTrade), "stat-largest-win")
+                            @Row("Largest win (%)", WithTrade(TradeFormat.Percent(s.LargestWinPercent), s.LargestWinPercentTrade), "stat-largest-win-percent")
+                            @Row("Largest loss (R)", WithTrade(JournalFormat.R(s.LargestLossR), s.LargestLossRTrade), "stat-largest-loss")
+                            @Row("Largest loss (%)", WithTrade(TradeFormat.Percent(s.LargestLossPercent), s.LargestLossPercentTrade), "stat-largest-loss-percent")
                             @Row("Average R", JournalFormat.R(s.AverageR), "stat-average-r")
                             @Row("Median R", JournalFormat.R(s.MedianR), "stat-median-r")
                             @Row("Trades with a stop", $"{s.TradesWithR} of {s.Trades}", "stat-trades-with-r")
@@ -72,36 +102,18 @@ else
                     </MudSimpleTable>
                 </MudPaper>
             </MudItem>
-            <MudItem xs="12" md="6">
-                <MudPaper Class="pa-4" Elevation="1">
-                    <MudText Typo="Typo.h6" GutterBottom="true">By currency</MudText>
-                    <MudSimpleTable Dense="true" Elevation="0" data-testid="stats-currencies">
-                        <thead>
-                            <tr><th>Currency</th><th>Trades</th><th>Net P&amp;L</th><th>Fees</th><th>Avg win</th><th>Avg loss</th><th>Largest win</th><th>Largest loss</th><th>Profit factor</th></tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var c in s.CurrencyTotals)
-                            {
-                                <tr data-testid="currency-row">
-                                    <td data-testid="currency-code">@c.CurrencyCode</td>
-                                    <td>@c.Trades</td>
-                                    <td data-testid="currency-net-pnl">@TradeFormat.Money(c.NetPnl, c.CurrencyCode, s.AmountsHidden)</td>
-                                    <td data-testid="currency-fees">@TradeFormat.Money(c.Fees, c.CurrencyCode, s.AmountsHidden)</td>
-                                    <td>@TradeFormat.Money(c.AverageWin, c.CurrencyCode, s.AmountsHidden)</td>
-                                    <td>@TradeFormat.Money(c.AverageLoss, c.CurrencyCode, s.AmountsHidden)</td>
-                                    <td>@TradeFormat.Money(c.LargestWin, c.CurrencyCode, s.AmountsHidden)</td>
-                                    <td>@TradeFormat.Money(c.LargestLoss, c.CurrencyCode, s.AmountsHidden)</td>
-                                    <td data-testid="currency-profit-factor">@ProfitFactor(c)</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </MudSimpleTable>
+            <MudItem xs="12" lg="6">
+                <MudPaper Class="pa-4" Elevation="1" data-testid="chart-r-distribution">
+                    <MudText Typo="Typo.h6" GutterBottom="true">R distribution</MudText>
+                    @* Each bar's label carries its count, so the counts show once. *@
+                    <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="@DistributionSeries(s)" ChartLabels="@s.RDistribution.Select(BucketLabel).ToArray()"
+                              ChartOptions="@BarOptions" Width="100%" Height="260px" data-testid="r-distribution-chart" />
                 </MudPaper>
             </MudItem>
         </MudGrid>
 
         <MudGrid Spacing="2" Class="mb-4">
-            <MudItem xs="12" md="6">
+            <MudItem xs="12" lg="6">
                 <MudPaper Class="pa-4" Elevation="1" data-testid="chart-r-curve">
                     <MudText Typo="Typo.h6" GutterBottom="true">Equity curve (R)</MudText>
                     @if (s.RCurve.Count == 0)
@@ -115,24 +127,11 @@ else
                     }
                 </MudPaper>
             </MudItem>
-            <MudItem xs="12" md="6">
-                <MudPaper Class="pa-4" Elevation="1" data-testid="chart-r-distribution">
-                    <MudText Typo="Typo.h6" GutterBottom="true">R distribution</MudText>
-                    <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="@DistributionSeries(s)" ChartLabels="@s.RDistribution.Select(b => b.Label).ToArray()"
-                              ChartOptions="@BarOptions" Width="100%" Height="230px" />
-                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
-                        @foreach (var bucket in s.RDistribution)
-                        {
-                            <MudChip T="string" Size="Size.Small" data-testid="r-bucket">@bucket.Label: @bucket.Count</MudChip>
-                        }
-                    </MudStack>
-                </MudPaper>
-            </MudItem>
             @if (!s.AmountsHidden)
             {
                 @foreach (var c in s.CurrencyTotals.Where(c => c.Curve.Count > 0))
                 {
-                    <MudItem xs="12" md="6">
+                    <MudItem xs="12" lg="6">
                         <MudPaper Class="pa-4" Elevation="1" data-testid="chart-money-curve">
                             <MudText Typo="Typo.h6" GutterBottom="true">Equity curve (@c.CurrencyCode)</MudText>
                             <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@MoneyCurveSeries(c)" ChartLabels="@CurveLabels(c.Curve)"
@@ -145,7 +144,7 @@ else
 
         <MudPaper Class="pa-4" Elevation="1">
             <MudText Typo="Typo.h6" GutterBottom="true">Breakdowns</MudText>
-            <MudTabs Elevation="0" KeepPanelsAlive="true" data-testid="breakdown-tabs">
+            <MudTabs Elevation="0" KeepPanelsAlive="true" MinimumTabWidth="96px" Class="breakdown-tabs" data-testid="breakdown-tabs">
                 @foreach (var kind in Enum.GetValues<JournalBreakdownKind>())
                 {
                     var rows = s.Breakdowns.TryGetValue(kind, out var found) ? found : [];
@@ -160,7 +159,8 @@ else
                         }
                         else
                         {
-                            <MudSimpleTable Dense="true" Hover="true" Elevation="0" data-testid="@($"breakdown-{kind.ToString().ToLowerInvariant()}")">
+                            <div class="table-scroll">
+                            <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="compact-table" data-testid="@($"breakdown-{kind.ToString().ToLowerInvariant()}")">
                                 <thead>
                                     <tr>
                                         <th>@BreakdownColumn(kind)</th>
@@ -170,7 +170,7 @@ else
                                         <th>Total R</th>
                                         @if (!s.AmountsHidden)
                                         {
-                                            <th data-testid="breakdown-pnl-header">Net P&amp;L $</th>
+                                            <th data-testid="breakdown-pnl-header">Net P&amp;L</th>
                                         }
                                         @if (kind == JournalBreakdownKind.Portfolio)
                                         {
@@ -199,6 +199,7 @@ else
                                     }
                                 </tbody>
                             </MudSimpleTable>
+                            </div>
                         }
                     </MudTabPanel>
                 }
@@ -284,11 +285,16 @@ else
         YAxisTitle = unit,
     };
 
+    /// <summary>Short tab titles so every breakdown tab fits or scrolls into view; the card's heading says "Breakdowns".</summary>
     private static string BreakdownTitle(JournalBreakdownKind kind) => kind switch
     {
-        JournalBreakdownKind.Weekday => "By weekday",
-        _ => "By " + kind.ToString().ToLowerInvariant(),
+        JournalBreakdownKind.Weekday => "Weekday",
+        _ => kind.ToString(),
     };
+
+    internal static string BucketLabel(RBucket bucket) => $"{bucket.Label} ({bucket.Count})";
+
+    internal static string WithTrade(string value, string? trade) => trade is null || value == TradeFormat.None ? value : $"{value} ({trade})";
 
     private static string BreakdownColumn(JournalBreakdownKind kind) => kind switch
     {
@@ -297,12 +303,10 @@ else
     };
 
     private RenderFragment Tile(string label, string value, string testId) =>
-        @<MudItem xs="6" sm="4" md="3" lg="2">
-            <MudPaper Class="pa-3" Elevation="1" Style="height:100%">
-                <MudText Typo="Typo.caption">@label</MudText>
-                <MudText Typo="Typo.h6" data-testid="@testId">@value</MudText>
-            </MudPaper>
-        </MudItem>;
+        @<MudPaper Class="pa-3" Elevation="1" Style="height:100%">
+            <MudText Typo="Typo.caption">@label</MudText>
+            <MudText Typo="Typo.h6" data-testid="@testId">@value</MudText>
+        </MudPaper>;
 
     private RenderFragment Row(string label, string value, string testId) =>
         @<tr><td>@label</td><td data-testid="@testId">@value</td></tr>;

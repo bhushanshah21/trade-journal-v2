@@ -138,6 +138,9 @@ public sealed record TradeDetailDto(
 
     public bool IsOption => Instrument == InstrumentType.Option;
 
+    /// <summary>Days from the first entry to the expiration (the option's time when it was bought or sold); null for a stock.</summary>
+    public int? DaysToExpirationAtEntry { get; init; }
+
     /// <summary>The trade's tags, then its mistakes, each by name.</summary>
     public IReadOnlyList<LabelDto> Labels { get; init; } = [];
 
@@ -159,7 +162,11 @@ public sealed record TradeFormOptions(
     IReadOnlyList<TradePortfolioOption> Portfolios,
     int TargetCount,
     bool AmountsHidden,
-    int DefaultMultiplier = ContractMultiplier.Default);
+    int DefaultMultiplier = ContractMultiplier.Default)
+{
+    /// <summary>The portfolio of the most recent trade, if it is still one of <see cref="Portfolios"/>; the form picks it.</summary>
+    public Guid? LastUsedPortfolioId { get; init; }
+}
 
 /// <summary>The new trade form's live preview: only %, R, size % and notional %, never dollar amounts.</summary>
 public sealed record TradePreviewDto(decimal? RiskPercent, decimal? PositionSizePercent, IReadOnlyList<TargetDto> Targets, decimal? NotionalPercent = null);

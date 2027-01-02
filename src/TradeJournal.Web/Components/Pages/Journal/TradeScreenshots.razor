@@ -217,8 +217,8 @@
 
     private async Task DeleteAsync(ScreenshotDto shot)
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync("Delete screenshot", "Delete this screenshot? The image is removed for good.", yesText: "Delete", cancelText: "Cancel");
-        if (confirmed == true)
+        var confirmed = await DialogService.ConfirmAsync("Delete screenshot", "Delete this screenshot? The image is removed for good.", "Delete");
+        if (confirmed)
         {
             await RunAsync(new DeleteScreenshotCommand(Trade.Id, shot.Id, Trade.Version), "Screenshot deleted.");
         }

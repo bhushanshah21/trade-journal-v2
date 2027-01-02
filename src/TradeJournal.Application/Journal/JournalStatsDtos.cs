@@ -72,7 +72,16 @@ public sealed record JournalStatsDto(
     int LongestLossStreak,
     IReadOnlyList<RBucket> RDistribution,
     IReadOnlyList<EquityPoint> RCurve,
-    IReadOnlyDictionary<JournalBreakdownKind, IReadOnlyList<BreakdownRowDto>> Breakdowns);
+    IReadOnlyDictionary<JournalBreakdownKind, IReadOnlyList<BreakdownRowDto>> Breakdowns)
+{
+    public string? LargestWinRTrade { get; init; }
+
+    public string? LargestLossRTrade { get; init; }
+
+    public string? LargestWinPercentTrade { get; init; }
+
+    public string? LargestLossPercentTrade { get; init; }
+}
 
 /// <summary>The one place <see cref="JournalStatsDto"/> is built; nulls every $ figure when amounts are hidden.</summary>
 public static class JournalStatsMapper
@@ -128,6 +137,12 @@ public static class JournalStatsMapper
             stats.Breakdowns.ToDictionary(
                 b => b.Key,
                 b => (IReadOnlyList<BreakdownRowDto>)b.Value.Select(r => new BreakdownRowDto(
-                    r.Key, r.Label, r.Trades, r.Wins, r.WinRate, r.AverageR, r.TotalR, hide ? [] : r.NetPnl, r.AccountPercent)).ToList()));
+                    r.Key, r.Label, r.Trades, r.Wins, r.WinRate, r.AverageR, r.TotalR, hide ? [] : r.NetPnl, r.AccountPercent)).ToList()))
+        {
+            LargestWinRTrade = stats.LargestWinRTrade,
+            LargestLossRTrade = stats.LargestLossRTrade,
+            LargestWinPercentTrade = stats.LargestWinPercentTrade,
+            LargestLossPercentTrade = stats.LargestLossPercentTrade,
+        };
     }
 }

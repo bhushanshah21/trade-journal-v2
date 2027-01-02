@@ -43,6 +43,9 @@ public sealed class InMemoryTrades : ITradeRepository
     public Task<Trade?> GetForUpdateAsync(Guid id, Guid ownerUserId, bool includeDeleted, CancellationToken cancellationToken) =>
         GetForOwnerAsync(id, ownerUserId, includeDeleted, cancellationToken);
 
+    public Task<Guid?> LastUsedPortfolioIdAsync(Guid ownerUserId, CancellationToken cancellationToken) =>
+        Task.FromResult(Owned(ownerUserId, false).OrderByDescending(t => t.CreatedAtUtc).Select(t => (Guid?)t.PortfolioId).FirstOrDefault());
+
     public Task<bool> PortfolioHasTradesAsync(Guid portfolioId, bool includeDeleted, CancellationToken cancellationToken) =>
         Task.FromResult(Items.Any(t => t.PortfolioId == portfolioId && (includeDeleted || !t.IsDeleted)));
 

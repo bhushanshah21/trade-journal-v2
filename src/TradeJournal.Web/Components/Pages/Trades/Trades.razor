@@ -11,9 +11,9 @@
 
 <PageTitle>Trades</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Class="mb-4">
     <MudText Typo="Typo.h4" HtmlTag="h1">Trades</MudText>
-    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="4">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="4">
         <MudSwitch T="bool" @bind-Value="_showDte" Color="Color.Primary" Label="Show DTE" data-testid="show-dte" />
         <MudSwitch T="bool" Value="Filter.IncludeDeleted" ValueChanged="OnShowDeletedChanged" Color="Color.Primary" Label="Show deleted" data-testid="show-deleted-trades" />
         <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade" />
@@ -29,6 +29,7 @@ else
     <JournalFilterBar Filter="Filter" FilterChanged="SetFilterAsync" DefaultDateBasis="DefaultDateBasis" Current="/trades" />
 
     <MudDataGrid T="TradeSummaryDto" @ref="_grid" ServerData="LoadAsync" RowsPerPage="25" Hover="true" Dense="true" Elevation="1" SortMode="SortMode.Single"
+                 HorizontalScrollbar="true" Breakpoint="Breakpoint.None" Class="compact-grid sticky-first"
                  RowClassFunc="@((t, _) => t.IsDeleted ? "trade-deleted" : string.Empty)" data-testid="trades-grid">
         <Columns>
             <TemplateColumn T="TradeSummaryDto" Title="Symbol" Sortable="false">
@@ -43,63 +44,89 @@ else
                     }
                     @if (context.Item.PastExpiration)
                     {
-                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" data-testid="trade-past-expiration">Past expiration</MudChip>
+                        <MudTooltip Text="Past expiration">
+                            <MudIcon Icon="@Icons.Material.Filled.EventBusy" Color="Color.Warning" Size="Size.Small" Class="ml-1" Style="vertical-align:middle"
+                                     aria-label="Past expiration" data-testid="trade-past-expiration" />
+                        </MudTooltip>
                     }
                 </CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="Tags" Sortable="false">
-                <CellTemplate>
-                    @foreach (var label in context.Item.Labels)
-                    {
-                        <MudChip T="string" Size="Size.Small" Color="@JournalFormat.LabelColor(label.Kind)" data-testid="trade-label">@label.Name</MudChip>
-                    }
-                </CellTemplate>
+            <TemplateColumn T="TradeSummaryDto" Title="Side" Sortable="false">
+                <CellTemplate><span data-testid="trade-side">@TradeFormat.Direction(context.Item.Direction) · @context.Item.Style</span></CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="Direction" Sortable="false">
-                <CellTemplate>@TradeFormat.Direction(context.Item.Direction)</CellTemplate>
-            </TemplateColumn>
-            <PropertyColumn T="TradeSummaryDto" TProperty="TradeStyle" Property="t => t.Style" Title="Style" Sortable="false" />
             <TemplateColumn T="TradeSummaryDto" Title="Status" Sortable="false">
                 <CellTemplate>
-                    <MudChip T="string" Size="Size.Small" Color="@TradeFormat.StatusColor(context.Item.Status)" data-testid="trade-status">@context.Item.Status</MudChip>
+                    <MudChip T="string" Size="Size.Small" Color="@TradeFormat.StatusColor(context.Item.Status)" Class="ma-0" data-testid="trade-status">@context.Item.Status</MudChip>
                     @if (context.Item.IsDeleted)
                     {
-                        <MudChip T="string" Size="Size.Small">Deleted</MudChip>
+                        <MudChip T="string" Size="Size.Small" Class="ma-0 ml-1">Deleted</MudChip>
                     }
                 </CellTemplate>
             </TemplateColumn>
             <TemplateColumn T="TradeSummaryDto" Title="Opened" Sortable="true" SortBy="SortOpened">
-                <CellTemplate>@(context.Item.OpenedAtUtc is { } o ? Time.Format(o) : TradeFormat.None)</CellTemplate>
+                <CellTemplate>
+                    @if (context.Item.OpenedAtUtc is { } o)
+                    {
+                        <span title="@Time.Format(o)" data-testid="trade-opened">@Time.FormatDate(o)</span>
+                    }
+                    else
+                    {
+                        @TradeFormat.None
+                    }
+                </CellTemplate>
             </TemplateColumn>
             <TemplateColumn T="TradeSummaryDto" Title="Closed" Sortable="true" SortBy="SortClosed">
-                <CellTemplate>@(context.Item.ClosedAtUtc is { } c ? Time.Format(c) : TradeFormat.None)</CellTemplate>
+                <CellTemplate>
+                    @if (context.Item.ClosedAtUtc is { } c)
+                    {
+                        <span title="@Time.Format(c)" data-testid="trade-closed">@Time.FormatDate(c)</span>
+                    }
+                    else
+                    {
+                        @TradeFormat.None
+                    }
+                </CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="Avg entry" Sortable="false">
-                <CellTemplate>@TradeFormat.Price(context.Item.Metrics.AverageEntry)</CellTemplate>
+            <TemplateColumn T="TradeSummaryDto" Title="Avg entry" Sortable="false" HeaderClass="num" CellClass="num">
+                <CellTemplate>@TradeFormat.Average(context.Item.Metrics.AverageEntry)</CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="Avg exit" Sortable="false">
-                <CellTemplate>@TradeFormat.Price(context.Item.Metrics.AverageExit)</CellTemplate>
+            <TemplateColumn T="TradeSummaryDto" Title="Avg exit" Sortable="false" HeaderClass="num" CellClass="num">
+                <CellTemplate>@TradeFormat.Average(context.Item.Metrics.AverageExit)</CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="P&L $" Sortable="false">
+            <TemplateColumn T="TradeSummaryDto" Title="P&L" Sortable="false" HeaderClass="num" CellClass="num">
                 <CellTemplate>
                     <MudText Typo="Typo.body2" Color="@TradeFormat.PnlColor(context.Item.Metrics.NetPnl)" data-testid="trade-pnl">
-                        @(context.Item.Metrics.HasFills ? TradeFormat.Money(context.Item.Metrics.NetPnl, context.Item.CurrencyCode, context.Item.AmountsHidden) : TradeFormat.None)
+                        @(context.Item.Metrics.HasFills ? TradeFormat.MoneyWithCode(context.Item.Metrics.NetPnl, context.Item.CurrencyCode, context.Item.AmountsHidden) : TradeFormat.None)
                     </MudText>
                 </CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="P&L %" Sortable="true" SortBy="SortPnlPercent">
+            <TemplateColumn T="TradeSummaryDto" Title="P&L %" Sortable="true" SortBy="SortPnlPercent" HeaderClass="num" CellClass="num">
                 <CellTemplate><span data-testid="trade-pnl-percent">@TradeFormat.Percent(context.Item.Metrics.PnlPercent)</span></CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="R" Sortable="true" SortBy="SortR">
+            <TemplateColumn T="TradeSummaryDto" Title="R" Sortable="true" SortBy="SortR" HeaderClass="num" CellClass="num">
                 <CellTemplate><span data-testid="trade-r">@(context.Item.Metrics.HasFills ? TradeFormat.R(context.Item.Metrics.RMultiple, context.Item.Metrics.HasStop) : TradeFormat.None)</span></CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="Holding time" Sortable="false">
-                <CellTemplate>@TradeFormat.Holding(context.Item.Metrics.HoldingTime)</CellTemplate>
+            <TemplateColumn T="TradeSummaryDto" Title="Held" Sortable="false" HeaderClass="num" CellClass="num">
+                <CellTemplate><span data-testid="trade-holding">@TradeFormat.Holding(context.Item.Metrics.HoldingTime)</span></CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="DTE" Sortable="false" Hidden="@(!_showDte)">
+            <TemplateColumn T="TradeSummaryDto" Title="DTE" Sortable="false" Hidden="@(!_showDte)" HeaderClass="num" CellClass="num">
                 <CellTemplate><span data-testid="trade-dte">@TradeFormat.Days(context.Item.DaysToExpiration)</span></CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="TradeSummaryDto" Title="" Sortable="false" CellStyle="text-align:right">
+            <TemplateColumn T="TradeSummaryDto" Title="Tags" Sortable="false">
+                <CellTemplate>
+                    @foreach (var label in context.Item.Labels.Take(MaxLabels))
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="@JournalFormat.LabelColor(label.Kind)" Class="my-0" data-testid="trade-label">@label.Name</MudChip>
+                    }
+                    @if (context.Item.Labels.Count > MaxLabels)
+                    {
+                        <MudTooltip Text="@string.Join(", ", context.Item.Labels.Skip(MaxLabels).Select(l => l.Name))">
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="my-0" data-testid="trade-label-more">+@(context.Item.Labels.Count - MaxLabels)</MudChip>
+                        </MudTooltip>
+                    }
+                </CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="TradeSummaryDto" Title="" Sortable="false" CellStyle="text-align:right" Hidden="@(!Filter.IncludeDeleted)">
                 <CellTemplate>
                     @if (context.Item.IsDeleted)
                     {
@@ -135,6 +162,9 @@ else
     private static readonly Func<TradeSummaryDto, object> SortClosed = t => t.ClosedAtUtc ?? DateTimeOffset.MaxValue;
     private static readonly Func<TradeSummaryDto, object> SortPnlPercent = t => t.Metrics.PnlPercent ?? decimal.MinValue;
     private static readonly Func<TradeSummaryDto, object> SortR = t => t.Metrics.RMultiple ?? decimal.MinValue;
+
+    /// <summary>Tag and mistake chips shown per row; the rest go in a "+N" chip with a tooltip.</summary>
+    private const int MaxLabels = 1;
 
     private MudDataGrid<TradeSummaryDto>? _grid;
     private TradeFormOptions? _options;

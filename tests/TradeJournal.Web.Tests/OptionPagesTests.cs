@@ -69,7 +69,7 @@ public sealed class OptionPagesTests : WebTestContext
         cut.Find("[data-testid=trade-initial-stop]").Change("3");
         cut.Find("[data-testid=target-price-1]").Change("8");
         cut.Find("[data-testid=target-percent-1]").Change("50");
-        cut.WaitForAssertion(() => cut.Find("[data-testid=target-r-1]").TextContent.Should().Be("1.5R"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=target-r-1]").TextContent.Should().Be("1.50R"));
 
         await cut.Find("[data-testid=save-trade]").ClickAsync(new());
 
@@ -84,7 +84,7 @@ public sealed class OptionPagesTests : WebTestContext
             Multiplier = 100,
             Status = TradeStatus.Planned,
         });
-        trade.DisplayName.Should().Be("AAPL 15 Jan 2027 200 C");
+        trade.DisplayName.Should().Be("AAPL 2027-01-15 200 C");
         Services.GetRequiredService<BunitNavigationManager>().Uri.Should().EndWith($"/trades/{trade.Id}");
     }
 
@@ -126,16 +126,16 @@ public sealed class OptionPagesTests : WebTestContext
         cut.Find("[data-testid=filter-instrument-options]").Click();
 
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-symbol]").Select(e => e.TextContent.Trim()).Should()
-            .BeEquivalentTo("AAPL 15 Jan 2027 200 C", "SPY 11 Dec 2026 500 P", "QQQ 11 Dec 2026 500 P"));
+            .BeEquivalentTo("AAPL 2027-01-15 200 C", "SPY 2026-12-11 500 P", "QQQ 2026-12-11 500 P"));
         var chip = cut.Find("[data-testid=trade-past-expiration]");
-        chip.TextContent.Should().Contain("Past expiration");
+        chip.GetAttribute("aria-label").Should().Be("Past expiration");
         chip.Closest("tr")!.QuerySelector("[data-testid=trade-symbol]")!.GetAttribute("href").Should().Be($"/trades/{pastPut.Id}");
         cut.FindAll("[data-testid=trade-past-expiration]").Should().ContainSingle("a closed option past its expiration has no chip");
         cut.FindAll("[data-testid=trade-dte]").Should().BeEmpty("the DTE column is hidden by default");
 
         cut.Find("[data-testid=show-dte]").Change(true);
 
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-dte]").Select(e => e.TextContent).Should().Contain("32"));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-dte]").Select(e => e.TextContent).Should().Contain("31"));
 
         cut.Find("[data-testid=filter-instrument-stocks]").Click();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-symbol]").Select(e => e.TextContent.Trim()).Should().Equal("MSFT"));
@@ -150,11 +150,12 @@ public sealed class OptionPagesTests : WebTestContext
 
         var cut = RenderDetail(trade.Id).Page;
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=trade-title]").TextContent.Should().Be("AAPL 15 Jan 2027 200 C"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=trade-title]").TextContent.Should().Be("AAPL 2027-01-15 200 C"));
         cut.Find("[data-testid=trade-option-type-chip]").TextContent.Should().Contain("Call");
-        cut.Find("[data-testid=trade-dte-chip]").TextContent.Should().Contain("32 DTE");
+        cut.Find("[data-testid=trade-dte-chip]").TextContent.Should().Contain("31 DTE", "days left from today (ui-fixes 3)");
         cut.FindAll("[data-testid=trade-past-expiration]").Should().BeEmpty();
-        cut.Find("[data-testid=metric-dte]").TextContent.Should().Be("32");
+        cut.Find("[data-testid=metric-dte]").TextContent.Should().Be("31");
+        cut.Find("[data-testid=contract-dte-at-entry]").TextContent.Should().Contain("DTE at entry: 32");
         cut.Find("[data-testid=metric-notional-percent]").TextContent.Should().Be("160.00%");
         cut.Find("[data-testid=metric-open-quantity]").TextContent.Should().Be("2");
         cut.Find("[data-testid=metric-risk]").TextContent.Should().Be("400.00");
@@ -252,7 +253,7 @@ public sealed class OptionPagesTests : WebTestContext
         page.Find("[data-testid=contract-expiration]").Change("2027-02-19");
         await page.Find("[data-testid=save-contract]").ClickAsync(new());
 
-        page.WaitForAssertion(() => page.Find("[data-testid=trade-title]").TextContent.Should().Be("AAPL 19 Feb 2027 210 C"));
+        page.WaitForAssertion(() => page.Find("[data-testid=trade-title]").TextContent.Should().Be("AAPL 2027-02-19 210 C"));
         Trades.Items.Single().Should().BeEquivalentTo(new { StrikePrice = (decimal?)210m, ExpirationDate = (DateOnly?)new DateOnly(2027, 2, 19) });
     }
 
@@ -273,8 +274,9 @@ public sealed class OptionPagesTests : WebTestContext
         cut.FindAll("[data-testid=fill-row-fees]").Should().OnlyContain(e => e.TextContent == "Hidden");
         cut.Find("[data-testid=metric-notional-percent]").TextContent.Should().EndWith("%");
         cut.Find("[data-testid=metric-size-percent]").TextContent.Should().EndWith("%");
-        cut.Find("[data-testid=metric-dte]").TextContent.Should().Be("32");
-        cut.Find("[data-testid=trade-title]").TextContent.Should().Be("AAPL 15 Jan 2027 200 C");
+        cut.Find("[data-testid=metric-dte]").TextContent.Should().Be("31");
+        cut.Find("[data-testid=contract-dte-at-entry]").TextContent.Should().Contain("DTE at entry: 32");
+        cut.Find("[data-testid=trade-title]").TextContent.Should().Be("AAPL 2027-01-15 200 C");
         HiddenMarkup.WithoutGuids(cut.Markup).Should().NotContain("4817").And.NotContain("4,817").And.NotContain("3.21");
     }
 

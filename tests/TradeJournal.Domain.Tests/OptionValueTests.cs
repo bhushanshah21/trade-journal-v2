@@ -66,7 +66,7 @@ public sealed class OptionValueTests
         OptionExpiration.Check(new DateOnly(2000, 1, 1), Now).Should().BeNull();
         OptionExpiration.Check(new DateOnly(2020, 6, 19), Now).Should().BeNull("an old trade can be logged");
         OptionExpiration.Check(new DateOnly(2036, 12, 15), Now).Should().BeNull();
-        OptionExpiration.Check(new DateOnly(1999, 12, 31), Now).Should().Be("Expiration can't be before 1 Jan 2000.");
+        OptionExpiration.Check(new DateOnly(1999, 12, 31), Now).Should().Be("Expiration can't be before 2000-01-01.");
         OptionExpiration.Check(new DateOnly(2036, 12, 16), Now).Should().Be("Expiration can't be more than 10 years from today.");
 
         var act = () => OptionExpiration.Create(new DateOnly(1999, 12, 31), Now);
@@ -88,7 +88,7 @@ public sealed class OptionValueTests
         var winter = OptionExpiration.FromStored(new DateOnly(2027, 1, 15));
         winter.MarketCloseUtc.Should().Be(new DateTimeOffset(2027, 1, 15, 21, 0, 0, TimeSpan.Zero));
         winter.EndUtc.Should().Be(new DateTimeOffset(2027, 1, 16, 5, 0, 0, TimeSpan.Zero));
-        winter.Text.Should().Be("15 Jan 2027");
+        winter.Text.Should().Be("2027-01-15");
 
         // July: New York is UTC-4.
         var summer = OptionExpiration.FromStored(new DateOnly(2027, 7, 16));
@@ -97,9 +97,9 @@ public sealed class OptionValueTests
     }
 
     [Theory]
-    [InlineData("AAPL", OptionType.Call, "200", 2027, 1, 15, "AAPL 15 Jan 2027 200 C")]
-    [InlineData("SPY", OptionType.Put, "500", 2027, 1, 15, "SPY 15 Jan 2027 500 P")]
-    [InlineData("brk.b", OptionType.Put, "412.50", 2027, 3, 5, "BRK.B 5 Mar 2027 412.5 P")]
+    [InlineData("AAPL", OptionType.Call, "200", 2027, 1, 15, "AAPL 2027-01-15 200 C")]
+    [InlineData("SPY", OptionType.Put, "500", 2027, 1, 15, "SPY 2027-01-15 500 P")]
+    [InlineData("brk.b", OptionType.Put, "412.50", 2027, 3, 5, "BRK.B 2027-03-05 412.5 P")]
     public void The_contract_label_is_symbol_expiration_strike_and_type(string symbol, OptionType type, string strike, int y, int m, int d, string label)
     {
         var contract = new OptionContract(type, Strike.Create(Parse(strike)), OptionExpiration.FromStored(new DateOnly(y, m, d)), ContractMultiplier.Create(100));

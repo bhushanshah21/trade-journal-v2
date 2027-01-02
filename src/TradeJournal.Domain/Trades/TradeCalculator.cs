@@ -8,7 +8,8 @@ public sealed record TargetMetrics(int Number, decimal Price, decimal Percent, d
 /// no stop, or no usable starting balance). Values are not rounded; the UI rounds for display.
 /// Open trades show realised figures only: there are no live prices. Dollar figures (entry cost, P&amp;L $, initial risk)
 /// are scaled by the contract multiplier; prices, averages, %, R and quantities are not.
-/// <see cref="NotionalPercent"/> and <see cref="DaysToExpiration"/> are for options only and null for stocks.
+/// <see cref="NotionalPercent"/>, <see cref="DaysToExpiration"/> and <see cref="DaysToExpirationAtEntry"/> are for options
+/// only and null for stocks.
 /// </summary>
 public sealed record TradeMetrics(
     decimal OpenQuantity,
@@ -30,7 +31,8 @@ public sealed record TradeMetrics(
     TimeSpan? HoldingTime,
     IReadOnlyList<TargetMetrics> Targets,
     decimal? NotionalPercent = null,
-    int? DaysToExpiration = null)
+    int? DaysToExpiration = null,
+    int? DaysToExpirationAtEntry = null)
 {
     public bool HasFills => TotalEntryQuantity > 0m;
 
@@ -63,7 +65,8 @@ public static class TradeCalculator
             ActiveStop = trade.ActiveStop?.Price,
             Targets = targets,
             NotionalPercent = trade.StrikePrice is { } strike ? NotionalPercent(strike, trade.Multiplier, metrics.TotalEntryQuantity, startingBalance) : null,
-            DaysToExpiration = trade.ExpirationDate is { } expiration ? DaysToExpiration(expiration, trade.OpenedAtUtc, nowUtc) : null,
+            DaysToExpiration = trade.ExpirationDate is { } expiration ? DaysToExpiration(expiration, trade.ClosedAtUtc, nowUtc) : null,
+            DaysToExpirationAtEntry = trade.ExpirationDate is { } expiry ? DaysToExpirationAtEntry(expiry, trade.OpenedAtUtc, nowUtc) : null,
         };
     }
 
@@ -77,10 +80,18 @@ public static class TradeCalculator
             : null;
 
     /// <summary>
-    /// Calendar days from the New York date of the first entry (or today's New York date while planned) to the expiration
-    /// date. Negative once the option is past its expiration while still planned.
+    /// Days left: calendar days from today's New York date to the expiration date while the trade is planned or open, or
+    /// from the New York date it closed for a closed trade ("DTE at close"). Negative once past the expiration. This is
+    /// the one place that decides what DTE means; the UI and the dashboard read it from here.
     /// </summary>
-    public static int DaysToExpiration(DateOnly expiration, DateTimeOffset? openedAtUtc, DateTimeOffset nowUtc) =>
+    public static int DaysToExpiration(DateOnly expiration, DateTimeOffset? closedAtUtc, DateTimeOffset nowUtc) =>
+        expiration.DayNumber - TradeStyleRule.MarketDate(closedAtUtc ?? nowUtc).DayNumber;
+
+    /// <summary>
+    /// Calendar days from the New York date of the first entry (or today's New York date while planned) to the expiration
+    /// date: the time the option had when it was bought or sold.
+    /// </summary>
+    public static int DaysToExpirationAtEntry(DateOnly expiration, DateTimeOffset? openedAtUtc, DateTimeOffset nowUtc) =>
         expiration.DayNumber - TradeStyleRule.MarketDate(openedAtUtc ?? nowUtc).DayNumber;
 
     /// <summary>

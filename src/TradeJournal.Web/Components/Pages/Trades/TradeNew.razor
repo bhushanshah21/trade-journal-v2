@@ -248,7 +248,8 @@ else
         _options = await Dispatcher.Send(new GetTradeFormOptionsQuery());
         _targets = TargetRowModel.Rows(_options.TargetCount);
         _multiplier = _options.DefaultMultiplier;
-        _portfolioId = _options.Portfolios.Count == 1 ? _options.Portfolios[0].Id : null;
+        // The only portfolio, or the one the last trade went in.
+        _portfolioId = _options.Portfolios.Count == 1 ? _options.Portfolios[0].Id : _options.LastUsedPortfolioId;
         var now = Time.ToLocal(Clock.UtcNow);
         _fillDate = now.Date;
         _fillTime = new TimeSpan(now.Hour, now.Minute, 0);

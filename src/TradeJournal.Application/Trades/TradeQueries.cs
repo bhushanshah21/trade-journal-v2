@@ -57,7 +57,7 @@ public sealed class GetMyTradeHandler(ICurrentUser currentUser, ITradeRepository
 /// <summary>What the new trade form needs: the user's active portfolios and the current target count.</summary>
 public sealed record GetTradeFormOptionsQuery : IRequest<TradeFormOptions>;
 
-public sealed class GetTradeFormOptionsHandler(ICurrentUser currentUser, IPortfolioRepository portfolios, IAppSettingsRepository settings, TradeMapper mapper)
+public sealed class GetTradeFormOptionsHandler(ICurrentUser currentUser, IPortfolioRepository portfolios, IAppSettingsRepository settings, TradeMapper mapper, ITradeRepository trades)
     : IRequestHandler<GetTradeFormOptionsQuery, TradeFormOptions>
 {
     public async Task<TradeFormOptions> Handle(GetTradeFormOptionsQuery request, CancellationToken cancellationToken)
@@ -66,8 +66,12 @@ public sealed class GetTradeFormOptionsHandler(ICurrentUser currentUser, IPortfo
         var active = await portfolios.ListForOwnerAsync(owner, includeDeleted: false, cancellationToken).ConfigureAwait(false);
         var count = await TradeMapper.TargetCountAsync(settings, cancellationToken).ConfigureAwait(false);
         var hidden = await mapper.AmountsHiddenAsync(cancellationToken).ConfigureAwait(false);
+        var lastUsed = await trades.LastUsedPortfolioIdAsync(owner, cancellationToken).ConfigureAwait(false);
         return new TradeFormOptions(
-            active.Select(p => new TradePortfolioOption(p.Id, p.Name, p.CurrencyCode)).ToList(), count, hidden, ContractMultiplier.Default);
+            active.Select(p => new TradePortfolioOption(p.Id, p.Name, p.CurrencyCode)).ToList(), count, hidden, ContractMultiplier.Default)
+        {
+            LastUsedPortfolioId = active.Any(p => p.Id == lastUsed) ? lastUsed : null,
+        };
     }
 }
 

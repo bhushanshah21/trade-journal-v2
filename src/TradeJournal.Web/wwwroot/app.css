@@ -47,3 +47,118 @@ h1:focus {
 .portfolio-deleted td {
     color: var(--mud-palette-text-disabled);
 }
+
+/* ---- UI fixes (docs/plans/ui-fixes.md) ---- */
+
+/* Dense grids and tables: one line per cell, tighter padding, numbers right-aligned. */
+.compact-grid .mud-table-container .mud-table-cell {
+    white-space: nowrap;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+.compact-grid .mud-table-container .mud-table-cell:first-child {
+    padding-left: 16px;
+}
+
+.compact-grid .mud-table-container .mud-table-cell:last-child {
+    padding-right: 16px;
+}
+
+.compact-grid .mud-table-container td.num,
+.compact-table td.num,
+.compact-table th.num {
+    text-align: right;
+}
+
+.compact-grid .mud-table-container th.num .column-header {
+    justify-content: flex-end;
+}
+
+.compact-table th,
+.compact-table td {
+    white-space: nowrap;
+}
+
+/* A wide table scrolls inside its card, never the page. */
+.table-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+}
+
+/* Cards and papers in a grid never push the page wider than the screen. */
+.mud-grid-item {
+    min-width: 0;
+}
+
+/* Filter bar: toggle groups line up with the dense outlined fields beside them. */
+.filter-toggle.mud-toggle-group {
+    height: 40px;
+    margin-top: 8px;
+}
+
+.filter-toggle .mud-toggle-item {
+    height: 100%;
+}
+
+/* Phone: filters fold behind the Filters button. */
+@media (max-width: 599.98px) {
+    .filter-body:not(.filter-open) {
+        display: none;
+    }
+
+    .filter-body.filter-open {
+        margin-top: 12px;
+    }
+}
+
+/* A row of figure tiles that fills the width: all on one row when they fit, never one left alone on a wide screen. */
+.tile-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+}
+
+@media (max-width: 599.98px) {
+    .tile-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Journal card figures: label and value pairs in two columns. */
+.journal-figures {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 12px;
+    row-gap: 2px;
+    font-size: 0.875rem;
+}
+
+.journal-figures strong {
+    font-weight: 500;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.table-scroll .mud-table-container {
+    overflow-x: auto;
+}
+
+/* Breakdown tabs: narrower tabs so all eight fit at desktop width; they scroll with arrows on a phone. */
+.breakdown-tabs .mud-tab {
+    min-width: 96px;
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+/* On narrow screens the trades table scrolls sideways inside its card with the symbol column kept in view. */
+@media (max-width: 959.98px) {
+    .sticky-first .mud-table-container th:first-child,
+    .sticky-first .mud-table-container td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background-color: var(--mud-palette-surface);
+        box-shadow: 1px 0 0 var(--mud-palette-table-lines);
+    }
+}

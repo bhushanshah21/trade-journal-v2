@@ -58,8 +58,10 @@ public sealed class StatsPagesTests : WebTestContext
 
         var cut = Render<Stats>();
 
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=r-bucket]").Should().HaveCount(7));
-        cut.FindAll("[data-testid=r-bucket]").Select(e => e.TextContent.Split(':')[^1].Trim()).Should().Equal("1", "1", "2", "1", "1", "1", "1");
+        // The counts show once, in the bar labels (ui-fixes 5).
+        cut.WaitForAssertion(() => BucketLabels(cut).Should().HaveCount(7));
+        BucketLabels(cut).Select(l => l[(l.LastIndexOf('(') + 1)..^1]).Should().Equal("1", "1", "2", "1", "1", "1", "1");
+        cut.FindAll("[data-testid=r-bucket]").Should().BeEmpty();
         cut.FindAll("[data-testid=chart-r-distribution] svg").Should().NotBeEmpty();
     }
 
@@ -222,4 +224,7 @@ public sealed class StatsPagesTests : WebTestContext
     private static string Text<T>(IRenderedComponent<T> cut, string testId)
         where T : Microsoft.AspNetCore.Components.IComponent =>
         cut.Find($"[data-testid={testId}]").TextContent.Trim();
+
+    private static List<string> BucketLabels(IRenderedComponent<Stats> cut) =>
+        cut.FindAll("[data-testid=chart-r-distribution] text").Select(e => e.TextContent.Trim()).Where(t => t.EndsWith(')')).ToList();
 }

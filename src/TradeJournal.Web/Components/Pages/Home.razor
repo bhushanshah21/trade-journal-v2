@@ -8,6 +8,13 @@
     <Authorized>
         <MudText Class="mb-4">Signed in as <strong>@context.User.Identity?.Name</strong>.</MudText>
         <HomeSummary />
+        @* Until the dashboard replaces this page: the places people go next. *@
+        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-4" data-testid="home-links">
+            <MudButton Href="/trades/new" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" data-testid="home-link-new-trade">New trade</MudButton>
+            <MudButton Href="/trades" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ShowChart" data-testid="home-link-trades">Trades</MudButton>
+            <MudButton Href="/journal" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MenuBook" data-testid="home-link-journal">Journal</MudButton>
+            <MudButton Href="/stats" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.BarChart" data-testid="home-link-stats">Stats</MudButton>
+        </MudStack>
     </Authorized>
     <NotAuthorized>
         <MudPaper Class="pa-4" Elevation="1">

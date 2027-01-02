@@ -41,7 +41,7 @@ public sealed class OptionCommandTests
         {
             Instrument = InstrumentType.Option,
             Status = TradeStatus.Planned,
-            ContractLabel = "AAPL 15 Jan 2027 200 C",
+            ContractLabel = "AAPL 2027-01-15 200 C",
             OptionType = (OptionType?)OptionType.Call,
             StrikePrice = (decimal?)200m,
             ExpirationDate = (DateOnly?)Expiry,
@@ -85,7 +85,7 @@ public sealed class OptionCommandTests
             { option with { Contract = Call200 with { Strike = 0m } }, "Contract.Strike", "Strike must be more than 0." },
             { option with { Contract = Call200 with { Multiplier = 0 } }, "Contract.Multiplier", "Multiplier must be a whole number from 1 to 10,000." },
             { option with { Contract = Call200 with { Multiplier = 10_001 } }, "Contract.Multiplier", "Multiplier must be a whole number from 1 to 10,000." },
-            { option with { Contract = Call200 with { ExpirationDate = new DateOnly(1999, 12, 31) } }, "Contract.ExpirationDate", "Expiration can't be before 1 Jan 2000." },
+            { option with { Contract = Call200 with { ExpirationDate = new DateOnly(1999, 12, 31) } }, "Contract.ExpirationDate", "Expiration can't be before 2000-01-01." },
             { option with { Contract = Call200 with { ExpirationDate = null } }, "Contract.ExpirationDate", "Expiration is required." },
             { option with { Contract = Call200 with { ExpirationDate = new DateOnly(2040, 1, 1) } }, "Contract.ExpirationDate", "Expiration can't be more than 10 years from today." },
             { stock with { Contract = new OptionContractInput(null, 200m, null) }, "Contract.Strike", "A stock trade has no option contract." },
@@ -126,7 +126,7 @@ public sealed class OptionCommandTests
         var expired = new OptionContractInput(OptionType.Call, 200m, new DateOnly(2026, 12, 4));
 
         await FluentActions.Awaiting(() => app.Dispatcher.Send(LongCall(portfolioId, expired, fill: new FirstFillInput(1m, 5m, 0m, app.Clock.UtcNow))))
-            .Should().ThrowAsync<BusinessRuleException>().WithMessage("This option expired on 4 Dec 2026.");
+            .Should().ThrowAsync<BusinessRuleException>().WithMessage("This option expired on 2026-12-04.");
         app.Trades.Items.Should().BeEmpty();
     }
 
@@ -141,7 +141,7 @@ public sealed class OptionCommandTests
             Targets = [],
         });
 
-        (await app.Dispatcher.Send(new GetMyTradeQuery(id))).ContractLabel.Should().Be("AAPL 19 Jun 2020 300 P");
+        (await app.Dispatcher.Send(new GetMyTradeQuery(id))).ContractLabel.Should().Be("AAPL 2020-06-19 300 P");
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class OptionCommandTests
             .Which.Errors["Targets"].Should().ContainSingle().Which.Should().Be("T1 must be below the entry (4) for a short trade.");
 
         var id = await app.Dispatcher.Send(put with { InitialStop = 8m, Targets = [new(1, 1m, 100m)] });
-        (await app.Dispatcher.Send(new GetMyTradeQuery(id))).ContractLabel.Should().Be("SPY 15 Jan 2027 500 P");
+        (await app.Dispatcher.Send(new GetMyTradeQuery(id))).ContractLabel.Should().Be("SPY 2027-01-15 500 P");
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public sealed class OptionCommandTests
         await app.Dispatcher.Send(new UpdateOptionContractCommand(id, Call200 with { Strike = 210m, ExpirationDate = new DateOnly(2027, 2, 19) }, version));
 
         var trade = await app.Dispatcher.Send(new GetMyTradeQuery(id));
-        trade.ContractLabel.Should().Be("AAPL 19 Feb 2027 210 C");
+        trade.ContractLabel.Should().Be("AAPL 2027-02-19 210 C");
         trade.Version.Should().NotBe(version);
     }
 
