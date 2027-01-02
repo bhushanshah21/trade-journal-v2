@@ -1,0 +1,37 @@
+@using TradeJournal.Application.Journal
+@using TradeJournal.Web.Components.Pages.Journal
+@* A trade's tags and mistakes: the first two as chips, then "+N" with the rest in a tooltip. *@
+@if (Labels.Count > 0)
+{
+    <span class="tj-chips @Class">
+        @foreach (var label in Labels.Take(Max))
+        {
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@JournalFormat.LabelColor(label.Kind)" Class="ma-0"
+                     UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = ChipTestId })">@label.Name</MudChip>
+        }
+        @if (Labels.Count > Max)
+        {
+            <MudTooltip Text="@string.Join(", ", Labels.Skip(Max).Select(l => l.Name))">
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0"
+                         UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = MoreTestId, ["aria-label"] = $"{Labels.Count - Max} more: {string.Join(", ", Labels.Skip(Max).Select(l => l.Name))}" })">+@(Labels.Count - Max)</MudChip>
+            </MudTooltip>
+        }
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<LabelDto> Labels { get; set; } = [];
+
+    [Parameter]
+    public int Max { get; set; } = 2;
+
+    [Parameter]
+    public string ChipTestId { get; set; } = "label-chip";
+
+    [Parameter]
+    public string MoreTestId { get; set; } = "label-more";
+
+    [Parameter]
+    public string? Class { get; set; }
+}

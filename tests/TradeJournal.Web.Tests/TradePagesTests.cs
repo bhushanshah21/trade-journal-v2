@@ -50,7 +50,7 @@ public sealed class TradePagesTests : WebTestContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=trade-symbol]").TextContent.Should().Be("AAPL"));
         cut.Find("[data-testid=trade-symbol]").GetAttribute("href").Should().Be($"/trades/{trade.Id}");
         cut.Find("[data-testid=trade-status]").TextContent.Should().Contain("Closed");
-        cut.Find("[data-testid=trade-pnl]").TextContent.Trim().Should().Be("USD 990.00");
+        cut.Find("[data-testid=trade-pnl]").TextContent.Trim().Should().Be("USD +990.00");
         cut.Markup.Should().Contain("1.98R");
     }
 
@@ -143,11 +143,11 @@ public sealed class TradePagesTests : WebTestContext
 
         var cut = RenderDetail(trade.Id).Page;
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=metric-net-pnl]").TextContent.Should().Be("990.00"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=metric-net-pnl]").TextContent.Should().Be("+990.00"));
         cut.Find("[data-testid=metric-risk]").TextContent.Should().Be("500.00");
         cut.Find("[data-testid=metric-risk-percent]").TextContent.Should().Be("2.00%");
         cut.Find("[data-testid=metric-size-percent]").TextContent.Should().Be("40.00%");
-        cut.Find("[data-testid=metric-r]").TextContent.Should().Be("1.98R");
+        cut.Find("[data-testid=metric-r]").TextContent.Should().Be("+1.98R");
         cut.FindAll("[data-testid=fill-row-quantity]").Select(e => e.TextContent).Should().Equal("100", "100");
 
         cut.FindAll("[data-testid=stop-row]").Should().HaveCount(2);
@@ -162,7 +162,7 @@ public sealed class TradePagesTests : WebTestContext
 
         var cut = RenderDetail(trade.Id).Page;
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=metric-net-pnl]").TextContent.Should().Be("990.00"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=metric-net-pnl]").TextContent.Should().Be("+990.00"));
         cut.Find("[data-testid=metric-r]").TextContent.Should().Be("No stop");
         cut.Find("[data-testid=metric-risk-percent]").TextContent.Should().Be("No stop");
         cut.Find("[data-testid=metric-risk]").TextContent.Should().Be("No stop");

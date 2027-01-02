@@ -17,7 +17,7 @@ public static partial class Steps
         await page.Locator("#confirmPassword").FillAsync(password);
         await page.GetByTestId("register-submit").ClickAsync();
         await page.WaitForURLAsync(HomeUrl());
-        await Assertions.Expect(page.GetByTestId("current-user")).ToHaveTextAsync(email);
+        await ExpectSignedInAsAsync(page, email);
     }
 
     public static async Task SignInAsync(IPage page, string email, string password)
@@ -32,11 +32,46 @@ public static partial class Steps
     {
         await SignInAsync(page, email, password);
         await page.WaitForURLAsync(HomeUrl());
-        await Assertions.Expect(page.GetByTestId("current-user")).ToHaveTextAsync(email);
+        await ExpectSignedInAsAsync(page, email);
     }
+
+    /// <summary>The signed-in email sits in the user menu (ui-restyle): open it, check, close it.</summary>
+    public static async Task ExpectSignedInAsAsync(IPage page, string email)
+    {
+        await OpenUserMenuAsync(page);
+        await Assertions.Expect(page.GetByTestId("current-user")).ToHaveTextAsync(email);
+        await CloseUserMenuAsync(page);
+    }
+
+    /// <summary>
+    /// Escape only closes the menu once its keyboard handler is listening, which can lag the first paint,
+    /// so a second try clicks the activator again (or the overlay above it), which closes an open menu.
+    /// </summary>
+    public static async Task CloseUserMenuAsync(IPage page)
+    {
+        var current = page.GetByTestId("current-user");
+        await page.Keyboard.PressAsync("Escape");
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                await Assertions.Expect(current).ToBeHiddenAsync(new() { Timeout = 2000 });
+                return;
+            }
+            catch (PlaywrightAssertionException)
+            {
+                await page.GetByTestId("user-menu").Locator("button").First.ClickAsync(new() { Force = true });
+            }
+        }
+
+        await Assertions.Expect(current).ToBeHiddenAsync();
+    }
+
+    public static Task OpenUserMenuAsync(IPage page) => page.GetByTestId("user-menu").Locator("button").First.ClickAsync();
 
     public static async Task SignOutAsync(IPage page)
     {
+        await OpenUserMenuAsync(page);
         await page.GetByTestId("logout").ClickAsync();
         await Assertions.Expect(page.GetByTestId("logged-out")).ToBeVisibleAsync();
     }

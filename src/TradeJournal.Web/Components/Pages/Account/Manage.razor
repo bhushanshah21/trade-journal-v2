@@ -4,10 +4,10 @@
 
 <PageTitle>Your account</PageTitle>
 
-<MudPaper Class="pa-8" Elevation="2">
-    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Your account</MudText>
+<section class="tj-auth-card tj-auth-wide" data-testid="auth-card">
+    <h1 class="tj-auth-title">Your account</h1>
     <AuthorizeView>
-        <MudText Class="mb-4">Signed in as <strong>@context.User.Identity?.Name</strong>.</MudText>
+        <p class="tj-auth-subtitle">Signed in as <strong>@context.User.Identity?.Name</strong></p>
     </AuthorizeView>
 
     @if (Changed == "1")
@@ -24,7 +24,7 @@
         </MudAlert>
     }
 
-    <MudText Typo="Typo.h6" GutterBottom="true">Change password</MudText>
+    <h2 class="tj-section-title mb-3">Change password</h2>
     <form method="post" action="/account/manage/password">
         <AntiforgeryToken />
         <MudTextField T="string" Label="Current password" InputType="InputType.Password" Variant="Variant.Outlined" Class="mb-4"
@@ -33,12 +33,12 @@
                       UserAttributes="@(new Dictionary<string, object?> { ["name"] = "newPassword", ["autocomplete"] = "new-password", ["required"] = true })" />
         <MudTextField T="string" Label="Confirm new password" InputType="InputType.Password" Variant="Variant.Outlined" Class="mb-4"
                       UserAttributes="@(new Dictionary<string, object?> { ["name"] = "confirmPassword", ["autocomplete"] = "new-password", ["required"] = true })" />
-        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">Change password</MudButton>
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false">Change password</MudButton>
     </form>
 
     <MudDivider Class="my-6" />
-    <MudButton Href="/" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">Back to the app</MudButton>
-</MudPaper>
+    <MudButton Href="/" Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.ArrowBack">Back to the app</MudButton>
+</section>
 
 @code {
     [SupplyParameterFromQuery]

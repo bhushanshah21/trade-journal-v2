@@ -187,7 +187,7 @@ public sealed class OptionPagesTests : WebTestContext
         page.WaitForAssertion(() => page.FindAll("[data-testid=fill-row-reason]").Select(e => e.TextContent).Should().Equal("Trade", "Expired"));
         page.FindAll("[data-testid=fill-row-side]").Select(e => e.TextContent).Should().Equal("Sell to open", "Buy to close");
         page.FindAll("[data-testid=edit-fill]").Should().ContainSingle("an expiry fill can't be edited, only deleted");
-        page.Find("[data-testid=metric-net-pnl]").TextContent.Should().Be("400.00");
+        page.Find("[data-testid=metric-net-pnl]").TextContent.Should().Be("+400.00");
         page.FindAll("[data-testid=close-as-expired]").Should().BeEmpty();
     }
 

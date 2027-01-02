@@ -29,7 +29,7 @@ public sealed class TradeFlowTests(AppFixture app)
         await TradeSteps.AddFillAsync(page, "add-exit", "50", "120", "1");
         await Assertions.Expect(page.GetByTestId("metric-avg-entry")).ToHaveTextAsync("105.00");
         await Assertions.Expect(page.GetByTestId("metric-open-quantity")).ToHaveTextAsync("150");
-        await Assertions.Expect(page.GetByTestId("metric-gross-pnl")).ToHaveTextAsync("750.00");
+        await Assertions.Expect(page.GetByTestId("metric-gross-pnl")).ToHaveTextAsync("+750.00");
 
         // 11: move the stop; R still uses the initial stop.
         await page.GetByRole(AriaRole.Tab, new() { Name = "Stop history" }).ClickAsync();
@@ -47,8 +47,8 @@ public sealed class TradeFlowTests(AppFixture app)
         await Assertions.Expect(page.Locator(".mud-dialog")).ToHaveCountAsync(0);
         await Assertions.Expect(page.GetByTestId("trade-status-chip")).ToHaveTextAsync("Closed");
         await Assertions.Expect(page.GetByTestId("metric-avg-exit")).ToHaveTextAsync("116.25");
-        await Assertions.Expect(page.GetByTestId("metric-gross-pnl")).ToHaveTextAsync("2,250.00");
-        await Assertions.Expect(page.GetByTestId("metric-net-pnl")).ToHaveTextAsync("2,247.00");
+        await Assertions.Expect(page.GetByTestId("metric-gross-pnl")).ToHaveTextAsync("+2,250.00");
+        await Assertions.Expect(page.GetByTestId("metric-net-pnl")).ToHaveTextAsync("+2,247.00");
         await Steps.SignOutAsync(page);
 
         // The admin sees the four fill creates by this user.
@@ -118,6 +118,7 @@ public sealed class TradeFlowTests(AppFixture app)
         await page.GotoAsync("/trades/new");
         await TradeSteps.PlanAsync(page, "TSLA");
 
+        await page.GetByTestId("trade-more").Locator("button").ClickAsync();
         await page.GetByTestId("delete-trade").ClickAsync();
         await page.Locator(".mud-dialog").GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
         await page.WaitForURLAsync("**/trades");

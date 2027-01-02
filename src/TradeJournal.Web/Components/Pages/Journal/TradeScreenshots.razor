@@ -6,24 +6,24 @@
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 
-<MudPaper Class="pa-4 mt-4" Elevation="1" data-testid="screenshots-section">
+<MudPaper Elevation="0" Class="tj-card tj-section" data-testid="screenshots-section">
     <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-2" Wrap="Wrap.Wrap">
-        <MudText Typo="Typo.h6">Screenshots</MudText>
-        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <h2 class="tj-section-title">Screenshots</h2>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
             <MudTextField T="string" @bind-Value="_caption" Label="Caption (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="@ScreenshotCaption.MaxLength"
                           Disabled="@(_busy || Full)" UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "screenshot-caption-input" })" />
             <div data-testid="screenshot-upload">
                 <MudFileUpload T="IReadOnlyList<IBrowserFile>" Accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" OnFilesChanged="UploadAsync"
                                MaximumFileCount="@TradeScreenshot.MaxPerTrade" Disabled="@(_busy || Full)">
                     <CustomContent>
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CloudUpload" OnClick="@context.OpenFilePickerAsync"
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CloudUpload" OnClick="@context.OpenFilePickerAsync"
                                    Disabled="@(_busy || Full)" data-testid="upload-screenshot">Upload</MudButton>
                     </CustomContent>
                 </MudFileUpload>
             </div>
         </MudStack>
     </MudStack>
-    <MudText Typo="Typo.caption" Class="mb-2 d-block">PNG, JPEG or WebP, up to 5 MB each and @TradeScreenshot.MaxPerTrade per trade.</MudText>
+    <MudText Typo="Typo.caption" Class="mb-3 d-block tj-muted">PNG, JPEG or WebP, up to 5 MB each and @TradeScreenshot.MaxPerTrade per trade.</MudText>
     @if (_busy)
     {
         <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" data-testid="screenshots-busy" />
@@ -31,18 +31,17 @@
 
     @if (Trade.Screenshots.Count == 0)
     {
-        <MudText Typo="Typo.body2" data-testid="screenshots-empty">No screenshots yet.</MudText>
+        <EmptyState Icon="@Icons.Material.Outlined.Image" Title="No screenshots yet" Text="Upload a chart to remember what you saw." data-testid="screenshots-empty" />
     }
     else
     {
-        <MudGrid Spacing="2">
+        <div class="tj-thumbs">
             @for (var i = 0; i < Trade.Screenshots.Count; i++)
             {
                 var index = i;
                 var shot = Trade.Screenshots[index];
                 var visible = IsVisible(shot);
-                <MudItem xs="12" sm="6" md="4" lg="3">
-                    <MudCard Elevation="1" data-testid="screenshot-card">
+                    <MudCard Elevation="0" Class="tj-card pa-0" data-testid="screenshot-card">
                         <MudCardContent Class="pa-2">
                             @if (visible)
                             {
@@ -52,7 +51,7 @@
                             else
                             {
                                 <MudPaper Outlined="true" Class="pa-4 d-flex flex-column align-center justify-center" Style="height:180px" data-testid="screenshot-placeholder">
-                                    <MudIcon Icon="@Icons.Material.Filled.VisibilityOff" Class="mb-2" />
+                                    <MudIcon Icon="@Icons.Material.Rounded.VisibilityOff" Class="mb-2" />
                                     <MudText Typo="Typo.body2" Class="mb-2">@JournalFormat.ScreenshotPlaceholder</MudText>
                                     <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="@(() => Show(shot))" data-testid="screenshot-show">Show</MudButton>
                                 </MudPaper>
@@ -63,36 +62,35 @@
                                     <MudTextField T="string" @bind-Value="_editCaption" Label="Caption" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="@ScreenshotCaption.MaxLength"
                                                   Error="@(_editError is not null)" ErrorText="@_editError"
                                                   UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "screenshot-caption-edit" })" />
-                                    <MudIconButton Icon="@Icons.Material.Filled.Check" Size="Size.Small" Color="Color.Primary" OnClick="@(() => SaveCaptionAsync(shot))" Disabled="_busy"
+                                    <MudIconButton Icon="@Icons.Material.Rounded.Check" Size="Size.Small" Color="Color.Primary" OnClick="@(() => SaveCaptionAsync(shot))" Disabled="_busy"
                                                    aria-label="Save caption" data-testid="screenshot-caption-save" />
-                                    <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="CancelCaption" aria-label="Cancel" />
+                                    <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="CancelCaption" aria-label="Cancel" />
                                 </MudStack>
                             }
                             else
                             {
-                                <MudText Typo="Typo.body2" Class="mt-2" data-testid="screenshot-caption">@(shot.Caption ?? "No caption")</MudText>
+                                <MudText Typo="Typo.body2" Class="mt-2 tj-muted" data-testid="screenshot-caption">@(shot.Caption ?? "No caption")</MudText>
                             }
                         </MudCardContent>
                         <MudCardActions Class="pa-1">
-                            <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" Disabled="@(_busy || index == 0)" OnClick="@(() => MoveAsync(shot, index - 1))"
+                            <MudIconButton Icon="@Icons.Material.Rounded.ArrowUpward" Size="Size.Small" Disabled="@(_busy || index == 0)" OnClick="@(() => MoveAsync(shot, index - 1))"
                                            aria-label="Move up" data-testid="screenshot-up" />
-                            <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" Disabled="@(_busy || index == Trade.Screenshots.Count - 1)"
+                            <MudIconButton Icon="@Icons.Material.Rounded.ArrowDownward" Size="Size.Small" Disabled="@(_busy || index == Trade.Screenshots.Count - 1)"
                                            OnClick="@(() => MoveAsync(shot, index + 1))" aria-label="Move down" data-testid="screenshot-down" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Disabled="_busy" OnClick="@(() => EditCaption(shot))" aria-label="Edit caption"
+                            <MudIconButton Icon="@Icons.Material.Rounded.Edit" Size="Size.Small" Disabled="_busy" OnClick="@(() => EditCaption(shot))" aria-label="Edit caption"
                                            data-testid="screenshot-edit" />
                             @if (visible)
                             {
-                                <MudIconButton Icon="@Icons.Material.Filled.ZoomIn" Size="Size.Small" OnClick="@(() => ViewAsync(shot))" aria-label="View full size"
+                                <MudIconButton Icon="@Icons.Material.Rounded.ZoomIn" Size="Size.Small" OnClick="@(() => ViewAsync(shot))" aria-label="View full size"
                                                data-testid="screenshot-view" />
                             }
                             <MudSpacer />
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" Disabled="_busy" OnClick="@(() => DeleteAsync(shot))"
+                            <MudIconButton Icon="@Icons.Material.Rounded.Delete" Size="Size.Small" Color="Color.Error" Disabled="_busy" OnClick="@(() => DeleteAsync(shot))"
                                            aria-label="Delete screenshot" data-testid="screenshot-delete" />
                         </MudCardActions>
                     </MudCard>
-                </MudItem>
             }
-        </MudGrid>
+        </div>
     }
 </MudPaper>
 

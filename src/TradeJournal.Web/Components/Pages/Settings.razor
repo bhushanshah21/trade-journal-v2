@@ -2,26 +2,34 @@
 @using TradeJournal.Application.Preferences
 @inject IDispatcher Dispatcher
 @inject ISnackbar Snackbar
+@inject ShellState Shell
 
 <PageTitle>Settings</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Settings</MudText>
+<PageHeader Title="Settings" Subtitle="Privacy and account settings for your journal." />
 
-<MudPaper Class="pa-4" Elevation="1">
-    @if (_loaded)
-    {
-        <MudSwitch T="bool" Value="_hide" ValueChanged="OnHideChanged" Color="Color.Primary" Disabled="_saving"
-                   Label="Hide dollar amounts" data-testid="hide-dollars" />
-        <MudText Typo="Typo.body2" Class="mt-2">
-            When this is on, dollar amounts are removed on the server before anything reaches your screen.
-            Percentages, R-multiples and position size as a % of the portfolio still show. Admins can't see your hidden amounts either.
-        </MudText>
-    }
-    else
-    {
-        <MudProgressCircular Indeterminate="true" Size="Size.Small" />
-    }
-</MudPaper>
+<div style="max-width:720px">
+    <SectionCard Title="Privacy" data-testid="settings-privacy">
+        @if (_loaded)
+        {
+            <MudSwitch T="bool" Value="_hide" ValueChanged="OnHideChanged" Color="Color.Primary" Disabled="_saving"
+                       Label="Hide dollar amounts" data-testid="hide-dollars" />
+            <MudText Typo="Typo.body2" Class="mt-1 tj-muted" Style="padding-left:58px">
+                When this is on, dollar amounts are removed on the server before anything reaches your screen.
+                Percentages, R-multiples and position size as a % of the portfolio still show. Admins can't see your hidden amounts either.
+            </MudText>
+        }
+        else
+        {
+            <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+        }
+    </SectionCard>
+
+    <SectionCard Title="Account" data-testid="settings-account">
+        <MudText Typo="Typo.body2" Class="tj-muted mb-3">Your email, password and sign-in live on the account page.</MudText>
+        <MudButton Href="/account/manage" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Person" data-testid="settings-account-link">Manage account</MudButton>
+    </SectionCard>
+</div>
 
 @code {
     private bool _hide;
@@ -31,6 +39,7 @@
     protected override async Task OnInitializedAsync()
     {
         _hide = (await Dispatcher.Send(new GetMyPreferencesQuery())).HideDollarAmounts;
+        Shell.SetAmountsHidden(_hide);
         _loaded = true;
     }
 
@@ -41,6 +50,7 @@
         {
             await Dispatcher.Send(new SetHideDollarAmountsCommand(value));
             _hide = value;
+            Shell.SetAmountsHidden(value);
             Snackbar.Add(value ? "Dollar amounts are now hidden." : "Dollar amounts are now shown.", Severity.Success);
         }
         catch (Exception ex) when (UiErrors.IsExpected(ex))

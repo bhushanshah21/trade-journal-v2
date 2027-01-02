@@ -10,9 +10,16 @@
 
 <PageTitle>Audit trail</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Audit trail</MudText>
+<PageHeader Title="Audit trail" Subtitle="Every create, update and delete, sign-in and role change, newest first. Select a row for its details." />
 
-<MudPaper Class="pa-4 mb-4" Elevation="1">
+<MudPaper Elevation="0" Class="tj-card tj-filter-panel" data-testid="audit-filters">
+    <div class="d-flex d-sm-none align-center justify-space-between filter-fold">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.FilterList" OnClick="@(() => _open = !_open)"
+                   EndIcon="@(_open ? Icons.Material.Rounded.ExpandLess : Icons.Material.Rounded.ExpandMore)" aria-expanded="@(_open ? "true" : "false")" data-testid="audit-filter-toggle">
+            @(ActiveCount == 0 ? "Filters" : $"Filters ({ActiveCount})")
+        </MudButton>
+    </div>
+    <div class="@(_open ? "filter-body filter-open" : "filter-body")">
     <MudGrid Spacing="2">
         <MudItem xs="12" sm="6" md="3">
             <MudSelect T="Guid?" Label="User" Value="_userId" ValueChanged="OnUserChanged" Clearable="true" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" data-testid="filter-user">
@@ -39,25 +46,50 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
-            <MudDateRangePicker Label="Date range" DateRange="_range" DateRangeChanged="OnRangeChanged" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudDateRangePicker Label="Date range" DateRange="_range" DateRangeChanged="OnRangeChanged" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" DateFormat="yyyy-MM-dd" />
         </MudItem>
     </MudGrid>
+    </div>
 </MudPaper>
 
-<MudDataGrid T="AuditEntryDto" @ref="_grid" ServerData="LoadAsync" RowsPerPage="25" Hover="true" Dense="true"
-             RowClick="OpenDetailsAsync" RowStyle="cursor:pointer" Elevation="1" data-testid="audit-grid">
+<MudDataGrid T="AuditEntryDto" @ref="_grid" ServerData="LoadAsync" RowsPerPage="25" Hover="true" Dense="true" FixedHeader="true"
+             RowClick="OpenDetailsAsync" RowStyle="cursor:pointer" Elevation="0" Class="tj-card tj-trades-grid" data-testid="audit-grid">
+    <ToolBarContent>
+        @* Phones get stacked rows in place of the table. *@
+        <div class="tj-rows tj-only-phone" data-testid="audit-rows">
+            @if (_items.Count == 0)
+            {
+                <EmptyState Icon="@Icons.Material.Outlined.History" Title="No audit entries match the filters" />
+            }
+            @foreach (var entry in _items)
+            {
+                <button type="button" class="tj-row tj-row-button" @onclick="@(() => OpenAsync(entry.Id))" data-testid="audit-row">
+                    <div class="tj-row-line">
+                        <span class="tj-row-main"><AuditActionChip Action="entry.Action" /> <span class="tj-strong">@entry.EntityType</span></span>
+                        <span>@Time.FormatWithSeconds(entry.OccurredAtUtc)</span>
+                    </div>
+                    <div class="tj-row-line">
+                        <span>@(entry.UserName ?? "(anonymous)")</span>
+                        <span>@entry.EntityKey</span>
+                    </div>
+                </button>
+            }
+        </div>
+    </ToolBarContent>
     <Columns>
         <TemplateColumn T="AuditEntryDto" Title="When" Sortable="false">
             <CellTemplate>@Time.FormatWithSeconds(context.Item.OccurredAtUtc)</CellTemplate>
         </TemplateColumn>
         <PropertyColumn T="AuditEntryDto" TProperty="string" Property="x => x.UserName ?? string.Empty" Title="User" Sortable="false" />
-        <PropertyColumn T="AuditEntryDto" TProperty="AuditAction" Property="x => x.Action" Title="Action" Sortable="false" />
+        <TemplateColumn T="AuditEntryDto" Title="Action" Sortable="false">
+            <CellTemplate><AuditActionChip Action="context.Item.Action" /></CellTemplate>
+        </TemplateColumn>
         <PropertyColumn T="AuditEntryDto" TProperty="string" Property="x => x.EntityType" Title="Entity" Sortable="false" />
         <PropertyColumn T="AuditEntryDto" TProperty="string" Property="x => x.EntityKey ?? string.Empty" Title="Key" Sortable="false" />
         <PropertyColumn T="AuditEntryDto" TProperty="string" Property="x => x.IpAddress ?? string.Empty" Title="IP" Sortable="false" />
     </Columns>
     <NoRecordsContent>
-        <MudText>No audit entries match the filters.</MudText>
+        <EmptyState Icon="@Icons.Material.Outlined.History" Title="No audit entries match the filters" Text="Try a wider date range or fewer filters." />
     </NoRecordsContent>
     <PagerContent>
         <MudDataGridPager T="AuditEntryDto" PageSizeOptions="@(new[] { 10, 25, 50, 100 })" />
@@ -72,6 +104,10 @@
     private AuditAction? _action;
     private string? _entityType;
     private DateRange? _range;
+    private bool _open;
+    private IReadOnlyList<AuditEntryDto> _items = [];
+
+    private int ActiveCount => (_userId is null ? 0 : 1) + (_action is null ? 0 : 1) + (_entityType is null ? 0 : 1) + (_range is null ? 0 : 1);
 
     protected override async Task OnInitializedAsync()
     {
@@ -89,6 +125,7 @@
             EntityType: _entityType,
             Action: _action);
         var page = await Dispatcher.Send(new GetAuditEntriesQuery(filter, state.Page, state.PageSize), cancellationToken);
+        _items = page.Items;
         return new GridData<AuditEntryDto> { Items = page.Items, TotalItems = page.TotalCount };
     }
 
@@ -109,9 +146,11 @@
         }
     }
 
-    private async Task OpenDetailsAsync(DataGridRowClickEventArgs<AuditEntryDto> args)
+    private Task OpenDetailsAsync(DataGridRowClickEventArgs<AuditEntryDto> args) => OpenAsync(args.Item.Id);
+
+    private async Task OpenAsync(long id)
     {
-        var parameters = new DialogParameters<AuditEntryDialog> { { d => d.EntryId, args.Item.Id } };
+        var parameters = new DialogParameters<AuditEntryDialog> { { d => d.EntryId, id } };
         var options = new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true, CloseOnEscapeKey = true };
         await DialogService.ShowAsync<AuditEntryDialog>("Audit entry", parameters, options);
     }

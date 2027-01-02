@@ -38,6 +38,7 @@ public sealed class JournalFlowTests(AppFixture app)
         // 11: filter by the tag on /trades; the filter goes into the URL.
         await page.GotoAsync("/trades");
         await Assertions.Expect(page.GetByTestId("trade-symbol")).ToHaveCountAsync(2);
+        await page.GetByTestId("filter-more").ClickAsync();
         await page.GetByTestId("filter-tags").ClickAsync();
         await page.Locator(".mud-popover-open .mud-list-item", new() { HasText = "Breakout" }).ClickAsync();
         await page.Keyboard.PressAsync("Escape");
@@ -132,15 +133,15 @@ public sealed class JournalFlowTests(AppFixture app)
         await Assertions.Expect(page.GetByTestId("stat-win-rate")).ToHaveTextAsync("33.33%");
         await Assertions.Expect(page.GetByTestId("stat-net-pnl")).ToContainTextAsync("500.00");
         await Assertions.Expect(page.GetByTestId("stat-profit-factor")).ToHaveTextAsync("2.00");
-        await Assertions.Expect(page.GetByTestId("stat-total-r")).ToHaveTextAsync("1.00R");
-        await Assertions.Expect(page.GetByTestId("stat-expectancy")).ToHaveTextAsync("0.33R");
+        await Assertions.Expect(page.GetByTestId("stat-total-r")).ToHaveTextAsync("+1.00R");
+        await Assertions.Expect(page.GetByTestId("stat-expectancy")).ToHaveTextAsync("+0.33R");
         await Assertions.Expect(page.GetByTestId("stats-left-out")).ToContainTextAsync("1 planned trade");
         await Assertions.Expect(page.Locator("[data-testid=chart-r-curve] svg").First).ToBeVisibleAsync();
 
         // 26: the home page shows this month's stats.
         await page.GotoAsync("/");
         await Assertions.Expect(page.GetByTestId("home-trades")).ToHaveTextAsync("3");
-        await Assertions.Expect(page.GetByTestId("home-total-r")).ToHaveTextAsync("1.00R");
+        await Assertions.Expect(page.GetByTestId("home-total-r")).ToHaveTextAsync("+1.00R");
     }
 
     [Fact]
@@ -175,7 +176,7 @@ public sealed class JournalFlowTests(AppFixture app)
         await page.GotoAsync("/stats");
         await Assertions.Expect(page.GetByTestId("stat-net-pnl")).ToHaveTextAsync("Hidden");
         await Assertions.Expect(page.GetByTestId("stat-win-rate")).ToHaveTextAsync("100.00%");
-        await Assertions.Expect(page.GetByTestId("stat-total-r")).ToHaveTextAsync("12.34R");
+        await Assertions.Expect(page.GetByTestId("stat-total-r")).ToHaveTextAsync("+12.34R");
         await Assertions.Expect(page.GetByTestId("chart-money-curve")).ToHaveCountAsync(0);
         JournalSteps.WithoutGuids(await page.ContentAsync()).Should().NotContain("6,170").And.NotContain("6170");
 

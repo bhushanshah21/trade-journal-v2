@@ -6,9 +6,9 @@
 
 <PageTitle>Users</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Users</MudText>
+<PageHeader Title="Users" Subtitle="Everyone who can sign in, their roles and whether they're locked out." />
 
-<MudTable T="UserSummaryDto" Items="_users" Loading="_users is null" Hover="true" Dense="true" Elevation="1" data-testid="users-table">
+<MudTable T="UserSummaryDto" Items="_users" Loading="_users is null" Hover="true" Dense="true" Elevation="0" Class="tj-card" Breakpoint="Breakpoint.Xs" data-testid="users-table">
     <HeaderContent>
         <MudTh>Email</MudTh>
         <MudTh>Roles</MudTh>
@@ -16,21 +16,21 @@
         <MudTh Style="text-align:right">Actions</MudTh>
     </HeaderContent>
     <RowTemplate>
-        <MudTd DataLabel="Email">@context.Email</MudTd>
+        <MudTd DataLabel="Email"><span class="tj-strong">@context.Email</span></MudTd>
         <MudTd DataLabel="Roles">
             @foreach (var role in context.Roles)
             {
-                <MudChip T="string" Size="Size.Small" Color="@(role == Roles.Admin ? Color.Secondary : Color.Default)">@role</MudChip>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(role == Roles.Admin ? Color.Primary : Color.Default)" Class="ma-0 mr-1">@role</MudChip>
             }
         </MudTd>
         <MudTd DataLabel="Status">
             @if (context.IsLockedOut)
             {
-                <MudChip T="string" Size="Size.Small" Color="Color.Error">Locked</MudChip>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Icon="@Icons.Material.Outlined.Lock" Class="ma-0">Locked</MudChip>
             }
             else
             {
-                <MudChip T="string" Size="Size.Small" Color="Color.Success">Active</MudChip>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Success" Class="ma-0">Active</MudChip>
             }
         </MudTd>
         <MudTd Style="text-align:right">
@@ -40,7 +40,7 @@
             }
             else
             {
-                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary" Disabled="_busy" OnClick="@(() => RunAsync(new AddUserToRoleCommand(context.Id, Roles.Admin), $"{context.Email} is now an admin."))">Make admin</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_busy" OnClick="@(() => RunAsync(new AddUserToRoleCommand(context.Id, Roles.Admin), $"{context.Email} is now an admin."))">Make admin</MudButton>
             }
             @if (context.IsLockedOut)
             {

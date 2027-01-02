@@ -1,8 +1,9 @@
-<MudContainer MaxWidth="MaxWidth.Small" Class="mt-8">
-    <MudPaper Class="pa-8" Elevation="2">
-        <MudText Typo="Typo.h3" Color="Color.Error" GutterBottom="true">403</MudText>
-        <MudText Typo="Typo.h5" GutterBottom="true">Access denied</MudText>
-        <MudText Typo="Typo.body1" Class="mb-4">You don't have permission to open this page.</MudText>
-        <MudButton Href="/" Variant="Variant.Filled" Color="Color.Primary">Go to the home page</MudButton>
-    </MudPaper>
-</MudContainer>
+@* Shown for a page the signed-in user's role doesn't allow, inside the app and on the static /forbidden page. *@
+<section class="tj-auth-card mx-auto mt-8" data-testid="auth-card">
+    <EmptyState Icon="@Icons.Material.Outlined.Lock" Title="Access denied" Text="You don't have permission to open this page." Class="pa-0" data-testid="forbidden">
+        <Action>
+            <MudText Typo="Typo.caption" Class="tj-muted">Error 403</MudText>
+            <MudButton Href="/" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Class="mt-2">Go to the home page</MudButton>
+        </Action>
+    </EmptyState>
+</section>

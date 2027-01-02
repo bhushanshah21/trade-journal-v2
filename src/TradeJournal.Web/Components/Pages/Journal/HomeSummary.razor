@@ -6,27 +6,43 @@
 @inject BrowserTime Time
 @inject IDateTimeProvider Clock
 
-<MudPaper Class="pa-4" Elevation="1" data-testid="home-summary">
-    <MudText Typo="Typo.h6" GutterBottom="true">This month (@_monthName)</MudText>
-    @if (_stats is null)
-    {
-        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
-    }
-    else
-    {
-        <MudGrid Spacing="2" Class="mb-2">
-            @Tile("Closed trades", JournalFormat.Count(_stats.Trades), "home-trades")
-            @Tile("Win rate", TradeFormat.Percent(_stats.WinRate), "home-win-rate")
-            @Tile("Total R", JournalFormat.R(_stats.TotalR), "home-total-r")
-            @Tile("Net P&L", NetPnl, "home-net-pnl")
-        </MudGrid>
-    }
-    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
-        <MudButton Href="/journal" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MenuBook" data-testid="home-journal">Journal</MudButton>
-        <MudButton Href="@_statsHref" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.BarChart" data-testid="home-stats">This month's stats</MudButton>
-        <MudButton Href="/trades/new" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" data-testid="home-new-trade">New trade</MudButton>
-    </MudStack>
-</MudPaper>
+<SectionCard Title="@($"This month ({_monthName})")" data-testid="home-summary">
+    <Actions>
+        <MudButton Href="@_statsHref" Variant="Variant.Text" EndIcon="@Icons.Material.Rounded.ArrowForward" data-testid="home-stats">This month's stats</MudButton>
+    </Actions>
+    <ChildContent>
+        @if (_stats is null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else
+        {
+            <StatTileGroup Class="mb-0">
+                <StatTile Label="Closed trades" Value="@JournalFormat.Count(_stats.Trades)" Icon="@Icons.Material.Outlined.TaskAlt" TestId="home-trades" />
+                <StatTile Label="Win rate" Value="@TradeFormat.Percent(_stats.WinRate)" Icon="@Icons.Material.Outlined.Percent" TestId="home-win-rate" />
+                <StatTile Label="Total R" Icon="@Icons.Material.Outlined.ShowChart">
+                    <ValueContent><PnlText Text="@JournalFormat.R(_stats.TotalR)" Value="_stats.TotalR" TestId="home-total-r" /></ValueContent>
+                </StatTile>
+                <StatTile Label="Net P&L" Icon="@Icons.Material.Outlined.Payments" Hidden="_stats.AmountsHidden" TestId="home-net-pnl">
+                    <ValueContent>
+                        @if (_stats.CurrencyTotals.Count == 1)
+                        {
+                            <PnlText Text="@NetPnl" Value="_stats.CurrencyTotals[0].NetPnl" TestId="home-net-pnl" />
+                        }
+                        else
+                        {
+                            <span data-testid="home-net-pnl">@NetPnl</span>
+                        }
+                    </ValueContent>
+                </StatTile>
+            </StatTileGroup>
+        }
+        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mt-3">
+            <MudButton Href="/journal" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.MenuBook" data-testid="home-journal">Journal</MudButton>
+            <MudButton Href="/trades/new" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add" DropShadow="false" data-testid="home-new-trade">New trade</MudButton>
+        </MudStack>
+    </ChildContent>
+</SectionCard>
 
 @code {
     private JournalStatsDto? _stats;
@@ -51,12 +67,4 @@
         _statsHref = JournalFilterQueryString.Uri("/stats", month);
         _stats = await Dispatcher.Send(new GetMyJournalStatsQuery(month.ToFilter(Time, JournalDateBasis.Closed), Time.Zone.Id));
     }
-
-    private RenderFragment Tile(string label, string value, string testId) =>
-        @<MudItem xs="6" sm="3">
-            <MudPaper Class="pa-3" Elevation="0" Outlined="true">
-                <MudText Typo="Typo.caption">@label</MudText>
-                <MudText Typo="Typo.h6" data-testid="@testId">@value</MudText>
-            </MudPaper>
-        </MudItem>;
 }

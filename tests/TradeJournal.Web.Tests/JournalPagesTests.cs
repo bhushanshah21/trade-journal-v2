@@ -40,9 +40,9 @@ public sealed class JournalPagesTests : WebTestContext
         card.QuerySelector("[data-testid=journal-card-title]")!.GetAttribute("href").Should().Be($"/trades/{aapl.Id}");
         card.QuerySelector("[data-testid=journal-card-setup]")!.TextContent.Should().Contain("ORB");
         card.QuerySelectorAll("[data-testid=journal-card-label]").Select(e => e.TextContent.Trim()).Should().Equal("Breakout", "Chased entry");
-        card.QuerySelector("[data-testid=journal-card-r]")!.TextContent.Should().Be("2.00R");
-        card.QuerySelector("[data-testid=journal-card-pnl-percent]")!.TextContent.Should().Be("10.00%");
-        card.QuerySelector("[data-testid=journal-card-pnl]")!.TextContent.Should().Be("USD 1,000.00");
+        card.QuerySelector("[data-testid=journal-card-r]")!.TextContent.Should().Be("+2.00R");
+        card.QuerySelector("[data-testid=journal-card-pnl-percent]")!.TextContent.Should().Be("+10.00%");
+        card.QuerySelector("[data-testid=journal-card-pnl]")!.TextContent.Should().Be("USD +1,000.00");
         card.QuerySelector("[data-testid=journal-card-notes]")!.TextContent.Should().Contain("Clean break.").And.Contain("Held to target.");
     }
 
@@ -56,8 +56,8 @@ public sealed class JournalPagesTests : WebTestContext
         var cut = Render<Journal>();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=journal-card-pnl]").TextContent.Should().Be("Hidden"));
-        cut.Find("[data-testid=journal-card-pnl-percent]").TextContent.Should().Be("13.00%");
-        cut.Find("[data-testid=journal-card-r]").TextContent.Should().Be("2.60R");
+        cut.Find("[data-testid=journal-card-pnl-percent]").TextContent.Should().Be("+13.00%");
+        cut.Find("[data-testid=journal-card-r]").TextContent.Should().Be("+2.60R");
         HiddenMarkup.WithoutGuids(cut.Markup).Should().NotContain("1,781").And.NotContain("1781");
     }
 
@@ -192,7 +192,7 @@ public sealed class JournalPagesTests : WebTestContext
         provider.WaitForAssertion(() => provider.Markup.Should().Contain("Delete the tag Breakout? It is removed from 3 trades."));
         await provider.FindAll("button").First(b => b.TextContent.Trim() == "Delete").ClickAsync(new());
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=labels-tags-empty]").TextContent.Should().Be("No tags yet."));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=labels-tags-empty]").TextContent.Should().Contain("No tags yet"));
         Trades.Labels.Should().BeEmpty();
         Trades.Items.Should().OnlyContain(t => t.LabelIds.Count == 0);
     }

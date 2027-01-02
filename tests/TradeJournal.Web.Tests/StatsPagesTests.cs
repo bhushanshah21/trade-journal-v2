@@ -30,12 +30,12 @@ public sealed class StatsPagesTests : WebTestContext
         cut.WaitForAssertion(() => Text(cut, "stat-trades").Should().Be("5"));
         Text(cut, "stat-outcomes").Should().Be("2 / 2 / 1");
         Text(cut, "stat-win-rate").Should().Be("40.00%");
-        Text(cut, "stat-net-pnl").Should().Be("USD 100.00");
+        Text(cut, "stat-net-pnl").Should().Be("USD +100.00");
         Text(cut, "stat-profit-factor").Should().Be("1.50");
         Text(cut, "stat-average-r").Should().Be("0.20R");
         Text(cut, "stat-median-r").Should().Be("0.00R");
-        Text(cut, "stat-total-r").Should().Be("1.00R");
-        Text(cut, "stat-expectancy").Should().Be("0.20R");
+        Text(cut, "stat-total-r").Should().Be("+1.00R");
+        Text(cut, "stat-expectancy").Should().Be("+0.20R");
         Text(cut, "stat-win-streak").Should().Be("2");
         Text(cut, "stat-loss-streak").Should().Be("2");
         Text(cut, "stat-max-drawdown").Should().Be("2.00R");
@@ -79,7 +79,7 @@ public sealed class StatsPagesTests : WebTestContext
         cut.WaitForAssertion(() => Text(cut, "stat-trades").Should().Be("2"));
         Text(cut, "stat-win-rate").Should().Be("50.00%");
         Text(cut, "stat-trades-with-r").Should().Be("1 of 2");
-        Text(cut, "stat-total-r").Should().Be("2.00R");
+        Text(cut, "stat-total-r").Should().Be("+2.00R");
         Text(cut, "stats-left-out").Should().Contain("1 open trade and 1 planned trade were left out")
             .And.Contain("1 closed trade had no stop and is left out of the R figures.");
     }
@@ -139,7 +139,7 @@ public sealed class StatsPagesTests : WebTestContext
         Text(cut, "currency-fees").Should().Be("Hidden");
         Text(cut, "stat-win-rate").Should().Be("50.00%");
         Text(cut, "stat-profit-factor").Should().Be("6.36");
-        Text(cut, "stat-total-r").Should().Be("10.40R");
+        Text(cut, "stat-total-r").Should().Be("+10.40R");
         cut.FindAll("[data-testid=chart-r-curve] svg").Should().NotBeEmpty();
         cut.FindAll("[data-testid=chart-money-curve]").Should().BeEmpty();
         cut.FindAll("[data-testid=breakdown-pnl-header]").Should().BeEmpty();
@@ -188,8 +188,8 @@ public sealed class StatsPagesTests : WebTestContext
 
         cut.WaitForAssertion(() => Text(cut, "home-trades").Should().Be("5"));
         Text(cut, "home-win-rate").Should().Be("40.00%");
-        Text(cut, "home-total-r").Should().Be("1.00R");
-        Text(cut, "home-net-pnl").Should().Be("USD 100.00");
+        Text(cut, "home-total-r").Should().Be("+1.00R");
+        Text(cut, "home-net-pnl").Should().Be("USD +100.00");
         cut.Find("[data-testid=home-stats]").GetAttribute("href").Should().Be("/stats?dates=closed&from=2026-12-01&to=2026-12-31");
         cut.Find("[data-testid=home-journal]").GetAttribute("href").Should().Be("/journal");
         cut.Find("[data-testid=home-new-trade]").GetAttribute("href").Should().Be("/trades/new");
@@ -206,7 +206,7 @@ public sealed class StatsPagesTests : WebTestContext
         var cut = Render<HomeSummary>();
 
         cut.WaitForAssertion(() => Text(cut, "home-net-pnl").Should().Be("Hidden"));
-        Text(cut, "home-total-r").Should().Be("12.34R");
+        Text(cut, "home-total-r").Should().Be("+12.34R");
         HiddenMarkup.WithoutGuids(cut.Markup).Should().NotContain("6,170").And.NotContain("6170");
     }
 

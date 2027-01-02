@@ -10,13 +10,12 @@
 
 <PageTitle>Portfolios</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Class="mb-4">
-    <MudText Typo="Typo.h4" HtmlTag="h1">Portfolios</MudText>
-    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="4">
-        <MudSwitch T="bool" Value="_showDeleted" ValueChanged="OnShowDeletedChanged" Color="Color.Primary" Label="Show deleted" data-testid="show-deleted" />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync" Disabled="_busy" data-testid="new-portfolio">New portfolio</MudButton>
-    </MudStack>
-</MudStack>
+<PageHeader Title="Portfolios" Subtitle="Each portfolio sets a currency and the balance that risk and position size are measured against.">
+    <Actions>
+        <MudSwitch T="bool" Value="_showDeleted" ValueChanged="OnShowDeletedChanged" Color="Color.Primary" Label="Show deleted" Size="Size.Small" data-testid="show-deleted" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Rounded.Add" OnClick="CreateAsync" Disabled="_busy" data-testid="new-portfolio">New portfolio</MudButton>
+    </Actions>
+</PageHeader>
 
 @if (_items is null)
 {
@@ -24,54 +23,64 @@
 }
 else if (_items.Count == 0)
 {
-    <MudPaper Class="pa-8 d-flex flex-column align-center" Elevation="1" data-testid="portfolios-empty">
-        <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Size="Size.Large" Class="mb-2" />
-        <MudText Typo="Typo.h6">@(_showDeleted ? "No portfolios, active or deleted" : "No portfolios yet")</MudText>
-        <MudText Typo="Typo.body2" Class="mb-4">A portfolio holds your trades and the starting balance that risk and position size are measured against.</MudText>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="_busy" data-testid="new-portfolio-empty">New portfolio</MudButton>
-    </MudPaper>
+    <SectionCard>
+        <EmptyState Icon="@Icons.Material.Outlined.AccountBalanceWallet" Title="@(_showDeleted ? "No portfolios, active or deleted" : "No portfolios yet")"
+                    Text="A portfolio holds your trades and the starting balance that risk and position size are measured against." data-testid="portfolios-empty">
+            <Action>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Rounded.Add" OnClick="CreateAsync" Disabled="_busy" data-testid="new-portfolio-empty">Create your first portfolio</MudButton>
+            </Action>
+        </EmptyState>
+    </SectionCard>
 }
 else
 {
-    <MudDataGrid T="PortfolioDto" Items="_items" Hover="true" Dense="true" Elevation="1" SortMode="SortMode.None" HorizontalScrollbar="true" Class="compact-grid"
-                 RowClassFunc="@((p, _) => p.IsDeleted ? "portfolio-deleted" : string.Empty)" data-testid="portfolios-grid">
-        <Columns>
-            <PropertyColumn T="PortfolioDto" TProperty="string" Property="p => p.Name" Title="Name" />
-            <PropertyColumn T="PortfolioDto" TProperty="string" Property="p => p.CurrencyCode" Title="Currency" />
-            <TemplateColumn T="PortfolioDto" Title="Starting balance" HeaderClass="num" CellClass="num">
-                <CellTemplate>
-                    @if (context.Item.AmountsHidden)
+    <div class="tj-card-grid" data-testid="portfolios-grid">
+        @foreach (var portfolio in _items)
+        {
+            <MudPaper Elevation="0" Class="@($"tj-card {(portfolio.IsDeleted ? "tj-card-deleted portfolio-deleted" : string.Empty)}")" data-testid="portfolio-card">
+                <div class="tj-card-head">
+                    <div style="min-width:0">
+                        <h2 class="tj-section-title" style="overflow-wrap:anywhere" data-testid="portfolio-card-name">@portfolio.Name</h2>
+                        <MudText Typo="Typo.caption" Class="tj-muted">Created @Time.FormatDate(portfolio.CreatedAtUtc)</MudText>
+                    </div>
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0">@portfolio.CurrencyCode</MudChip>
+                        @if (portfolio.IsDeleted)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Class="ma-0">Deleted</MudChip>
+                        }
+                    </MudStack>
+                </div>
+                <div class="tj-figures">
+                    <span>Starting balance</span>
+                    <strong>
+                        @if (portfolio.AmountsHidden)
+                        {
+                            <span class="tj-hidden"><MudIcon Icon="@Icons.Material.Outlined.VisibilityOff" aria-hidden="true" /><span data-testid="balance-hidden">@PortfolioFormat.Hidden</span></span>
+                        }
+                        else
+                        {
+                            <span class="tj-num" data-testid="balance">@PortfolioFormat.Balance(portfolio.StartingBalance, portfolio.CurrencyCode)</span>
+                        }
+                    </strong>
+                </div>
+                <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="1" Class="mt-3">
+                    @if (portfolio.IsDeleted)
                     {
-                        <MudText Typo="Typo.body2" Color="Color.Secondary" data-testid="balance-hidden">@PortfolioFormat.Hidden</MudText>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.Restore" Disabled="_busy"
+                                   OnClick="@(() => RestoreAsync(portfolio))" data-testid="restore-portfolio">Restore</MudButton>
                     }
                     else
                     {
-                        <span data-testid="balance">@PortfolioFormat.Balance(context.Item.StartingBalance, context.Item.CurrencyCode)</span>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Edit" Disabled="_busy"
+                                   OnClick="@(() => EditAsync(portfolio))" data-testid="edit-portfolio">Edit</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Outlined.Delete" Disabled="_busy"
+                                   OnClick="@(() => DeleteAsync(portfolio))" data-testid="delete-portfolio">Delete</MudButton>
                     }
-                </CellTemplate>
-            </TemplateColumn>
-            <TemplateColumn T="PortfolioDto" Title="Created">
-                <CellTemplate>@Time.FormatDate(context.Item.CreatedAtUtc)</CellTemplate>
-            </TemplateColumn>
-            <TemplateColumn T="PortfolioDto" Title="" CellStyle="text-align:right">
-                <CellTemplate>
-                    @if (context.Item.IsDeleted)
-                    {
-                        <MudChip T="string" Size="Size.Small">Deleted</MudChip>
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Restore" Disabled="_busy"
-                                   OnClick="@(() => RestoreAsync(context.Item))" data-testid="restore-portfolio">Restore</MudButton>
-                    }
-                    else
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit" Disabled="_busy"
-                                   OnClick="@(() => EditAsync(context.Item))" data-testid="edit-portfolio">Edit</MudButton>
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" Class="ml-2" Disabled="_busy"
-                                   OnClick="@(() => DeleteAsync(context.Item))" data-testid="delete-portfolio">Delete</MudButton>
-                    }
-                </CellTemplate>
-            </TemplateColumn>
-        </Columns>
-    </MudDataGrid>
+                </MudStack>
+            </MudPaper>
+        }
+    </div>
 }
 
 @code {

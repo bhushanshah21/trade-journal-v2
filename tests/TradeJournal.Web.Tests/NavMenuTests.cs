@@ -31,8 +31,10 @@ public sealed class NavMenuTests : BunitContext, IAsyncLifetime
         cut.FindAll("a[href='/settings']").Should().ContainSingle();
         cut.FindAll("a[href='/portfolios']").Should().ContainSingle();
         cut.FindAll("a[href='/trades']").Should().ContainSingle().Which.TextContent.Should().Contain("Trades");
-        cut.Markup.IndexOf("Portfolios", StringComparison.Ordinal).Should().BeLessThan(cut.Markup.IndexOf(">Trades<", StringComparison.Ordinal));
-        cut.Markup.IndexOf("Portfolios", StringComparison.Ordinal).Should().BeLessThan(cut.Markup.IndexOf(">Settings<", StringComparison.Ordinal));
+        // ui-restyle: Trading (Trades, Journal, Stats) comes before Setup (Portfolios, Labels, Settings).
+        var hrefs = cut.FindAll("a").Select(a => a.GetAttribute("href")).ToList();
+        hrefs.IndexOf("/trades").Should().BeLessThan(hrefs.IndexOf("/portfolios"));
+        hrefs.IndexOf("/portfolios").Should().BeLessThan(hrefs.IndexOf("/settings"));
     }
 
     [Fact]

@@ -136,7 +136,7 @@ public sealed class PortfoliosPageTests : WebTestContext
 
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=restore-portfolio]").Should().ContainSingle());
         cut.FindAll("[data-testid=edit-portfolio]").Should().ContainSingle("only the active portfolio can be edited");
-        cut.FindAll("tr.portfolio-deleted").Should().ContainSingle().Which.TextContent.Should().Contain("Old");
+        cut.FindAll(".portfolio-deleted").Should().ContainSingle().Which.TextContent.Should().Contain("Old");
 
         await cut.Find("[data-testid=restore-portfolio]").ClickAsync(new());
 

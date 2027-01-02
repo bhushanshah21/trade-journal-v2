@@ -34,6 +34,8 @@ public abstract class WebTestContext : BunitContext, IAsyncLifetime
         Services.AddSingleton<IDateTimeProvider>(Clock);
         Services.AddSingleton<IMoneyFieldCatalog>(new ReflectionMoneyFieldCatalog([typeof(WebTestContext).Assembly]));
         Services.AddScoped<BrowserTime>();
+        Services.AddScoped<UiPreferences>();
+        Services.AddScoped<ShellState>();
         Services.AddApplication();
     }
 

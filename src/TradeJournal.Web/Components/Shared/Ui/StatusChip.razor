@@ -1,0 +1,39 @@
+@using TradeJournal.Domain.Trades
+@* A trade's status as a small chip, one colour per status; or, with Warning text, an amber warning chip such as "Past
+   expiration" or "No stop". *@
+@if (Warning is not null)
+{
+    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" Icon="@Icons.Material.Rounded.WarningAmber" Class="@($"ma-0 {Class}")"
+             UserAttributes="@(UserAttributes ?? new Dictionary<string, object?>())">@Warning</MudChip>
+}
+else
+{
+    <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@ColorOf(Status)" Class="@($"ma-0 {Class}")" UserAttributes="@(UserAttributes ?? new Dictionary<string, object?>())">@(Text ?? Status.ToString())</MudChip>
+}
+
+@code {
+    [Parameter]
+    public TradeStatus Status { get; set; }
+
+    /// <summary>Text in place of the status name.</summary>
+    [Parameter]
+    public string? Text { get; set; }
+
+    /// <summary>A warning to show in place of a status.</summary>
+    [Parameter]
+    public string? Warning { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public Dictionary<string, object?>? UserAttributes { get; set; }
+
+    /// <summary>Planned in info blue, open in the primary blue, closed in neutral grey.</summary>
+    public static Color ColorOf(TradeStatus status) => status switch
+    {
+        TradeStatus.Planned => Color.Info,
+        TradeStatus.Open => Color.Primary,
+        _ => Color.Default,
+    };
+}

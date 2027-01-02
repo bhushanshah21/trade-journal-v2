@@ -11,13 +11,12 @@
 
 <PageTitle>Journal</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Class="mb-4">
-    <MudText Typo="Typo.h4" HtmlTag="h1">Journal</MudText>
-    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
-        <MudButton Href="/journal/labels" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Label" data-testid="manage-labels">Tags and mistakes</MudButton>
-        <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade" />
-    </MudStack>
-</MudStack>
+<PageHeader Title="Journal" Subtitle="Your trades day by day, with the notes, labels and charts you kept.">
+    <Actions>
+        <MudButton Href="/journal/labels" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Label" data-testid="manage-labels">Tags and mistakes</MudButton>
+        <span class="tj-hide-phone"><NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade" /></span>
+    </Actions>
+</PageHeader>
 
 <JournalFilterBar Filter="Filter" FilterChanged="SetFilterAsync" DefaultDateBasis="DefaultDateBasis" Current="/journal" />
 
@@ -27,30 +26,56 @@
 }
 else if (_page.TotalCount == 0)
 {
-    <MudPaper Class="pa-8 d-flex flex-column align-center" Elevation="1" data-testid="journal-empty">
-        <MudIcon Icon="@Icons.Material.Filled.MenuBook" Size="Size.Large" Class="mb-2" />
-        <MudText Typo="Typo.h6" Class="mb-4">@(Filter.IsFiltered ? "No trades match the filters" : "No trades yet")</MudText>
-        @if (Filter.IsFiltered)
-        {
-            <MudButton Variant="Variant.Outlined" OnClick="@(() => SetFilterAsync(JournalFilterModel.Empty))" data-testid="journal-clear-filters">Clear filters</MudButton>
-        }
-        else
-        {
-            <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade-empty" />
-        }
-    </MudPaper>
+    <SectionCard>
+        <EmptyState Icon="@Icons.Material.Outlined.MenuBook" Title="@(Filter.IsFiltered ? "No trades match the filters" : "No trades yet")"
+                    Text="@(Filter.IsFiltered ? "Try removing a filter or two." : "Each trade you log shows up here with its notes and charts.")" data-testid="journal-empty">
+            <Action>
+                @if (Filter.IsFiltered)
+                {
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.FilterAltOff" OnClick="@(() => SetFilterAsync(JournalFilterModel.Empty))" data-testid="journal-clear-filters">Clear filters</MudButton>
+                }
+                else
+                {
+                    <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade-empty" />
+                }
+            </Action>
+        </EmptyState>
+    </SectionCard>
 }
 else
 {
     @foreach (var day in _page.Items.GroupBy(c => DateOnly.FromDateTime(Time.ToLocal(c.OpenedAtUtc ?? c.CreatedAtUtc).DateTime)))
     {
-        <MudText Typo="Typo.subtitle1" Class="mt-3 mb-1" Style="font-weight:500" data-testid="journal-day">@JournalFormat.Day(day.Key)</MudText>
+        var dayR = day.Where(c => c.RMultiple is not null).Select(c => c.RMultiple!.Value).ToList();
+        var dayHidden = day.Any(c => c.AmountsHidden);
+        var dayPnl = day.Where(c => c.NetPnl is not null).GroupBy(c => c.CurrencyCode).Select(g => (Code: g.Key, Total: g.Sum(c => c.NetPnl!.Value))).ToList();
+        <div class="tj-day-header" data-testid="journal-day-header">
+            <h2 class="tj-day-title" data-testid="journal-day">@JournalFormat.Day(day.Key)</h2>
+            <div class="tj-day-totals">
+                <span data-testid="journal-day-count">@(day.Count() == 1 ? "1 trade" : $"{day.Count()} trades")</span>
+                @if (dayR.Count > 0)
+                {
+                    <PnlText Text="@JournalFormat.R(dayR.Sum())" Value="dayR.Sum()" TestId="journal-day-r" />
+                }
+                @if (dayHidden)
+                {
+                    <PnlText Text="@TradeFormat.Hidden" Hidden="true" />
+                }
+                else
+                {
+                    @foreach (var (code, total) in dayPnl)
+                    {
+                        <PnlText Text="@TradeFormat.MoneyWithCode(total, code, false)" Value="total" />
+                    }
+                }
+            </div>
+        </div>
         <MudStack Spacing="2">
             @foreach (var card in day)
             {
                 @* One wide card per trade: who and what on the left, figures, notes, then the first screenshot on the right. On a
                    phone the parts stack. *@
-                <MudCard Elevation="1" data-testid="journal-card">
+                <MudCard Elevation="0" Class="tj-card pa-0" data-testid="journal-card">
                     <MudCardContent Class="py-3">
                         <MudGrid Spacing="2">
                             <MudItem xs="12" md="4">
@@ -61,16 +86,16 @@ else
                                     }
                                     else
                                     {
-                                        <MudLink Href="@($"/trades/{card.Id}")" Typo="Typo.h6" data-testid="journal-card-title">@card.DisplayName</MudLink>
+                                        <MudLink Href="@($"/trades/{card.Id}")" Typo="Typo.h6" Underline="Underline.Hover" data-testid="journal-card-title">@card.DisplayName</MudLink>
                                     }
-                                    <MudChip T="string" Size="Size.Small" Class="ma-0">@TradeFormat.Direction(card.Direction) · @card.Style</MudChip>
-                                    <MudChip T="string" Size="Size.Small" Class="ma-0" Color="@TradeFormat.StatusColor(card.Status)" data-testid="journal-card-status">@card.Status</MudChip>
+                                    <StatusChip Status="card.Status" data-testid="journal-card-status" />
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0"><DirectionText Direction="card.Direction" Suffix="@($" · {card.Style}")" /></MudChip>
                                     @if (card.IsDeleted)
                                     {
                                         <MudChip T="string" Size="Size.Small" Class="ma-0">Deleted</MudChip>
                                     }
                                 </MudStack>
-                                <MudText Typo="Typo.body2">@card.PortfolioName (@card.CurrencyCode)</MudText>
+                                <MudText Typo="Typo.body2" Class="tj-muted">@card.PortfolioName (@card.CurrencyCode)</MudText>
                                 @if (card.Setup is not null)
                                 {
                                     <MudText Typo="Typo.body2" data-testid="journal-card-setup"><strong>Setup:</strong> @card.Setup</MudText>
@@ -78,10 +103,7 @@ else
                                 @if (card.Labels.Count > 0 || card.Rating is not null)
                                 {
                                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1" Class="mt-1">
-                                        @foreach (var label in card.Labels)
-                                        {
-                                            <MudChip T="string" Size="Size.Small" Class="ma-0" Color="@JournalFormat.LabelColor(label.Kind)" data-testid="journal-card-label">@label.Name</MudChip>
-                                        }
+                                        <LabelChips Labels="card.Labels" ChipTestId="journal-card-label" MoreTestId="journal-card-label-more" />
                                         @if (card.Rating is { } rating)
                                         {
                                             <MudRating SelectedValue="rating" ReadOnly="true" Size="Size.Small" data-testid="journal-card-rating" />
@@ -91,15 +113,15 @@ else
                             </MudItem>
                             <MudItem xs="12" sm="4" md="2">
                                 <div class="journal-figures">
-                                    <span>R</span><strong data-testid="journal-card-r">@JournalFormat.R(card.RMultiple)</strong>
-                                    <span>P&amp;L %</span><strong data-testid="journal-card-pnl-percent">@TradeFormat.Percent(card.PnlPercent)</strong>
-                                    <span>P&amp;L</span><strong data-testid="journal-card-pnl">@TradeFormat.MoneyWithCode(card.NetPnl, card.CurrencyCode, card.AmountsHidden)</strong>
+                                    <span class="tj-muted">R</span><strong><PnlText Text="@JournalFormat.R(card.RMultiple)" Value="card.RMultiple" TestId="journal-card-r" /></strong>
+                                    <span class="tj-muted">P&amp;L %</span><strong><PnlText Text="@TradeFormat.Percent(card.PnlPercent)" Value="card.PnlPercent" TestId="journal-card-pnl-percent" /></strong>
+                                    <span class="tj-muted">P&amp;L</span><strong><PnlText Text="@TradeFormat.MoneyWithCode(card.NetPnl, card.CurrencyCode, card.AmountsHidden)" Value="card.NetPnl" TestId="journal-card-pnl" /></strong>
                                 </div>
                             </MudItem>
                             <MudItem xs="12" sm="8" md="@(card.FirstScreenshot is null ? 6 : 3)">
                                 @if (card.NotesExcerpt is not null)
                                 {
-                                    <MudText Typo="Typo.body2" Style="white-space:pre-line" data-testid="journal-card-notes">@card.NotesExcerpt</MudText>
+                                    <MudText Typo="Typo.body2" Class="tj-notes" data-testid="journal-card-notes">@card.NotesExcerpt</MudText>
                                 }
                             </MudItem>
                             @if (card.FirstScreenshot is { } shot)

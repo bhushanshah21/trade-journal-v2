@@ -1,15 +1,16 @@
 @inherits LayoutComponentBase
 
-@* Static (non-interactive) layout for sign-in, registration and error pages. *@
+@* Static (non-interactive) layout for sign-in, registration, account and error pages: a centred card on the themed
+   background. The page can't switch MudBlazor's mode without a circuit, so it carries the dark palette in CSS too and
+   wwwroot/theme-init.js picks one on <html> before it paints. *@
 <MudThemeProvider Theme="AppTheme.Theme" />
+<style>html[data-theme=dark]{@((MarkupString)DarkVariables)}</style>
 
-<MudLayout>
-    <MudAppBar Elevation="1">
-        <MudText Typo="Typo.h6">TradeJournal</MudText>
-    </MudAppBar>
-    <MudMainContent>
-        <MudContainer MaxWidth="MaxWidth.Small" Class="pt-8 pb-8">
-            @Body
-        </MudContainer>
-    </MudMainContent>
-</MudLayout>
+<main class="tj-auth">
+    <BrandMark Class="tj-auth-brand" />
+    @Body
+</main>
+
+@code {
+    private static readonly string DarkVariables = ThemeCss.Variables(AppTheme.Theme, dark: true);
+}

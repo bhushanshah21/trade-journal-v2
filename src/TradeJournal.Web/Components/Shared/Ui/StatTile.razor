@@ -1,0 +1,86 @@
+@* One figure: a small label, the value (already formatted) and an optional second line. A withheld amount shows "Hidden" with
+   an eye-off icon; there is no number in the page to hide. *@
+@if (Href is null)
+{
+    <div class="tj-tile @(Large ? "tj-tile-large" : null) @Class" @attributes="Attributes">@Body</div>
+}
+else
+{
+    <a class="tj-tile @(Large ? "tj-tile-large" : null) @Class" href="@Href" @attributes="Attributes">@Body</a>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The value as text; ignored when <see cref="ValueContent"/> is given.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>A richer value, such as a <see cref="PnlText"/>.</summary>
+    [Parameter]
+    public RenderFragment? ValueContent { get; set; }
+
+    [Parameter]
+    public string? Secondary { get; set; }
+
+    [Parameter]
+    public Tone Tone { get; set; }
+
+    [Parameter]
+    public string? Icon { get; set; }
+
+    [Parameter]
+    public string? Href { get; set; }
+
+    [Parameter]
+    public bool Hidden { get; set; }
+
+    [Parameter]
+    public bool Large { get; set; }
+
+    /// <summary>Goes on the element holding the value's text.</summary>
+    [Parameter]
+    public string? TestId { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? Attributes { get; set; }
+
+    private bool IsHidden => Hidden || Value == TradeJournal.Web.Components.Pages.Trades.TradeFormat.Hidden;
+
+    private RenderFragment Body => __builder =>
+    {
+        <span class="tj-tile-label">
+            @if (Icon is not null)
+            {
+                <MudIcon Icon="@Icon" aria-hidden="true" />
+            }
+            @Label
+        </span>
+        @if (ValueContent is not null && !IsHidden)
+        {
+            <span class="tj-tile-value">@ValueContent</span>
+        }
+        else if (IsHidden)
+        {
+            <span class="tj-tile-value">
+                <span class="tj-hidden">
+                    <MudIcon Icon="@Icons.Material.Outlined.VisibilityOff" aria-hidden="true" />
+                    <span data-testid="@TestId">@TradeJournal.Web.Components.Pages.Trades.TradeFormat.Hidden</span>
+                </span>
+            </span>
+        }
+        else
+        {
+            @* The value's own element carries the test id, so its parent is the tile with its label. *@
+            <span class="tj-tile-value @PnlText.ToneClass(Tone)" data-testid="@TestId">@Value</span>
+        }
+        @if (Secondary is not null)
+        {
+            <span class="tj-tile-secondary">@Secondary</span>
+        }
+    };
+}

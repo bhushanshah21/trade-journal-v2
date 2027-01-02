@@ -3,22 +3,28 @@
 
 <PageTitle>TradeJournal</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Welcome to TradeJournal</MudText>
 <AuthorizeView>
     <Authorized>
-        <MudText Class="mb-4">Signed in as <strong>@context.User.Identity?.Name</strong>.</MudText>
+        <PageHeader Title="Welcome back" Subtitle="@($"Signed in as {context.User.Identity?.Name}")" TitleTestId="home-title" />
         <HomeSummary />
         @* Until the dashboard replaces this page: the places people go next. *@
-        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-4" data-testid="home-links">
-            <MudButton Href="/trades/new" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" data-testid="home-link-new-trade">New trade</MudButton>
-            <MudButton Href="/trades" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ShowChart" data-testid="home-link-trades">Trades</MudButton>
-            <MudButton Href="/journal" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MenuBook" data-testid="home-link-journal">Journal</MudButton>
-            <MudButton Href="/stats" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.BarChart" data-testid="home-link-stats">Stats</MudButton>
-        </MudStack>
+        <SectionCard Title="Go to" Dense="true" data-testid="home-links">
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+                <MudButton Href="/trades/new" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add" DropShadow="false" data-testid="home-link-new-trade">New trade</MudButton>
+                <MudButton Href="/trades" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.CandlestickChart" data-testid="home-link-trades">Trades</MudButton>
+                <MudButton Href="/journal" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.MenuBook" data-testid="home-link-journal">Journal</MudButton>
+                <MudButton Href="/stats" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Insights" data-testid="home-link-stats">Stats</MudButton>
+            </MudStack>
+        </SectionCard>
     </Authorized>
     <NotAuthorized>
-        <MudPaper Class="pa-4" Elevation="1">
-            <MudText><MudLink Href="/account/login">Sign in</MudLink> to log your trades, keep a journal and see your stats.</MudText>
-        </MudPaper>
+        <PageHeader Title="Welcome to TradeJournal" Subtitle="Log your trades, keep a journal and see your stats." />
+        <SectionCard>
+            <EmptyState Icon="@Icons.Material.Outlined.CandlestickChart" Title="Sign in to get started" Text="Your trades, journal and stats are waiting behind the sign-in.">
+                <Action>
+                    <MudButton Href="/account/login" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false">Sign in</MudButton>
+                </Action>
+            </EmptyState>
+        </SectionCard>
     </NotAuthorized>
 </AuthorizeView>
