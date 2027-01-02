@@ -48,11 +48,11 @@ public sealed class OptionFlowTests(AppFixture app)
         await Assertions.Expect(page.GetByTestId("fill-row-quantity")).ToHaveTextAsync(["2", "1", "1"]);
         await Assertions.Expect(page.GetByTestId("fill-row-side")).ToHaveTextAsync(["Buy to open", "Sell to close", "Sell to close"]);
         await Assertions.Expect(page.GetByTestId("metric-avg-exit")).ToHaveTextAsync("9.00");
-        await Assertions.Expect(page.GetByTestId("metric-gross-pnl")).ToHaveTextAsync("800.00");
-        await Assertions.Expect(page.GetByTestId("metric-net-pnl")).ToHaveTextAsync("800.00");
-        await Assertions.Expect(page.GetByTestId("metric-pnl-percent")).ToHaveTextAsync("80.00%");
-        await Assertions.Expect(page.GetByTestId("metric-account-percent")).ToHaveTextAsync("3.20%");
-        await Assertions.Expect(page.GetByTestId("metric-r")).ToHaveTextAsync("2.00R");
+        await Assertions.Expect(page.GetByTestId("metric-gross-pnl")).ToHaveTextAsync("+800.00");
+        await Assertions.Expect(page.GetByTestId("metric-net-pnl")).ToHaveTextAsync("+800.00");
+        await Assertions.Expect(page.GetByTestId("metric-pnl-percent")).ToHaveTextAsync("+80.00%");
+        await Assertions.Expect(page.GetByTestId("metric-account-percent")).ToHaveTextAsync("+3.20%");
+        await Assertions.Expect(page.GetByTestId("metric-r")).ToHaveTextAsync("+2.00R");
         await Steps.SignOutAsync(page);
 
         // The admin sees three fill creates and the contract on the trade's create row.
@@ -109,8 +109,8 @@ public sealed class OptionFlowTests(AppFixture app)
         await Assertions.Expect(page.GetByTestId("trade-status-chip")).ToHaveTextAsync("Closed");
         await Assertions.Expect(page.GetByTestId("fill-row-reason")).ToHaveTextAsync(["Trade", "Expired"]);
         await Assertions.Expect(page.GetByTestId("fill-row-side")).ToHaveTextAsync(["Sell to open", "Buy to close"]);
-        await Assertions.Expect(page.GetByTestId("metric-net-pnl")).ToHaveTextAsync("400.00");
-        await Assertions.Expect(page.GetByTestId("metric-r")).ToHaveTextAsync("1.00R");
+        await Assertions.Expect(page.GetByTestId("metric-net-pnl")).ToHaveTextAsync("+400.00");
+        await Assertions.Expect(page.GetByTestId("metric-r")).ToHaveTextAsync("+1.00R");
         await Assertions.Expect(page.GetByTestId("trade-past-expiration")).ToHaveCountAsync(0);
     }
 

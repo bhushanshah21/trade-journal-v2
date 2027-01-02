@@ -17,7 +17,7 @@ public static partial class Steps
         await page.Locator("#confirmPassword").FillAsync(password);
         await page.GetByTestId("register-submit").ClickAsync();
         await page.WaitForURLAsync(HomeUrl());
-        await Assertions.Expect(page.GetByTestId("current-user")).ToHaveTextAsync(email);
+        await ExpectSignedInAsAsync(page, email);
     }
 
     public static async Task SignInAsync(IPage page, string email, string password)
@@ -32,11 +32,23 @@ public static partial class Steps
     {
         await SignInAsync(page, email, password);
         await page.WaitForURLAsync(HomeUrl());
-        await Assertions.Expect(page.GetByTestId("current-user")).ToHaveTextAsync(email);
+        await ExpectSignedInAsAsync(page, email);
     }
+
+    /// <summary>The signed-in email sits in the user menu (ui-restyle): open it, check, close it.</summary>
+    public static async Task ExpectSignedInAsAsync(IPage page, string email)
+    {
+        await OpenUserMenuAsync(page);
+        await Assertions.Expect(page.GetByTestId("current-user")).ToHaveTextAsync(email);
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(page.GetByTestId("current-user")).ToBeHiddenAsync();
+    }
+
+    public static Task OpenUserMenuAsync(IPage page) => page.GetByTestId("user-menu").Locator("button").First.ClickAsync();
 
     public static async Task SignOutAsync(IPage page)
     {
+        await OpenUserMenuAsync(page);
         await page.GetByTestId("logout").ClickAsync();
         await Assertions.Expect(page.GetByTestId("logged-out")).ToBeVisibleAsync();
     }

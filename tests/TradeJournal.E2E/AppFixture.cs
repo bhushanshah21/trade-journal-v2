@@ -45,14 +45,26 @@ public sealed class AppFixture : IAsyncLifetime
             await StartSelfHostedAsync();
         }
 
-        var exitCode = Microsoft.Playwright.Program.Main(["install", "chromium"]);
-        if (exitCode != 0)
+        // E2E_CHROMIUM_PATH (and E2E_CHROMIUM_ARGS, space separated) run the flows on a Chromium already on the machine,
+        // for environments where Playwright can't download its own; CI leaves both unset.
+        var chromium = Environment.GetEnvironmentVariable("E2E_CHROMIUM_PATH");
+        if (string.IsNullOrWhiteSpace(chromium))
         {
-            throw new InvalidOperationException($"Playwright could not install Chromium (exit code {exitCode}).");
+            var exitCode = Microsoft.Playwright.Program.Main(["install", "chromium"]);
+            if (exitCode != 0)
+            {
+                throw new InvalidOperationException($"Playwright could not install Chromium (exit code {exitCode}).");
+            }
         }
 
         _playwright = await Playwright.CreateAsync();
-        Browser = await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
+        var args = Environment.GetEnvironmentVariable("E2E_CHROMIUM_ARGS")?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Browser = await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
+        {
+            Headless = true,
+            ExecutablePath = string.IsNullOrWhiteSpace(chromium) ? null : chromium,
+            Args = args,
+        });
     }
 
     public async Task DisposeAsync()

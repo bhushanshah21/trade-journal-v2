@@ -71,7 +71,7 @@ public sealed class UiPreferences(IJSRuntime js)
         }
     }
 
-    private sealed record JsUiState(string? Mode, bool Dark, bool? NavCollapsed);
+    internal sealed record JsUiState(string? Mode, bool Dark, bool? NavCollapsed);
 }
 
 /// <summary>

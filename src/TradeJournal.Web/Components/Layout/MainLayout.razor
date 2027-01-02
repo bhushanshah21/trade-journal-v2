@@ -32,7 +32,7 @@
                     }
                     <MudButton Href="/trades/new" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add" DropShadow="false"
                                Class="d-none d-sm-flex" data-testid="appbar-new-trade">New trade</MudButton>
-                    <MudIconButton Href="/trades/new" Icon="@Icons.Material.Rounded.Add" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small"
+                    <MudIconButton Href="/trades/new" Icon="@Icons.Material.Rounded.Add" Color="Color.Primary" Variant="Variant.Filled"
                                    Class="d-flex d-sm-none" aria-label="New trade" data-testid="appbar-new-trade-icon" />
                     <UserMenu Email="@context.User.Identity?.Name" Mode="_mode" ModeChanged="SetThemeAsync" />
                 </MudStack>
@@ -135,7 +135,7 @@
         }
     }
 
-    private Task OnViewportChanged(BrowserViewportEventArgs args)
+    internal Task OnViewportChanged(BrowserViewportEventArgs args)
     {
         _breakpoint = args.Breakpoint;
         if (args.Breakpoint <= Breakpoint.Sm)

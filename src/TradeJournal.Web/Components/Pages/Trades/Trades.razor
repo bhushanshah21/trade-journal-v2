@@ -35,7 +35,7 @@ else
             <div class="tj-rows tj-only-phone" data-testid="trades-rows">
                 @if (_items.Count == 0 && _loaded)
                 {
-                    @EmptyContent
+                    @PhoneEmptyContent
                 }
                 @foreach (var trade in _items)
                 {
@@ -187,6 +187,24 @@ else
     private IReadOnlyList<TradeSummaryDto> _items = [];
 
     private string? Subtitle => _loaded ? (_total == 1 ? "1 trade" : $"{_total:#,0} trades") + (Filter.IsFiltered ? " match the filters" : string.Empty) : null;
+
+    /// <summary>The same empty state for the phone rows, without the table's test ids (both are in the page).</summary>
+    private RenderFragment PhoneEmptyContent => __builder =>
+    {
+        <EmptyState Icon="@Icons.Material.Outlined.CandlestickChart" Title="@(Filter.IsFiltered ? "No trades match the filters" : "No trades yet")"
+                    Text="@(Filter.IsFiltered ? "Try removing a filter or two." : "Log your first trade to start the journal.")" data-testid="trades-empty-phone">
+            <Action>
+                @if (!Filter.IsFiltered)
+                {
+                    <NewTradeButton HasPortfolios="HasPortfolios" TestId="new-trade-empty-phone" />
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.FilterAltOff" OnClick="@(() => SetFilterAsync(JournalFilterModel.Empty))">Clear filters</MudButton>
+                }
+            </Action>
+        </EmptyState>
+    };
 
     private RenderFragment EmptyContent => __builder =>
     {

@@ -81,6 +81,16 @@ h1:focus {
     white-space: nowrap;
 }
 
+/* Two-column label and value lists wrap instead of scrolling, so the value stays in view on a phone. */
+.compact-table.tj-figures-table td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.compact-table.tj-figures-table td:last-child {
+    text-align: right;
+}
+
 /* A wide table scrolls inside its card, never the page. */
 .table-scroll {
     overflow-x: auto;
@@ -607,9 +617,15 @@ a.tj-tile:hover {
     font-size: 1.375rem;
 }
 
+/* In a tile a long figure wraps at its space ("USD" / "+2,020.40") with the arrow kept beside the first word. */
 .tj-tile-value .tj-pnl {
-    flex-wrap: wrap;
+    display: inline;
     white-space: normal;
+}
+
+.tj-tile-value .tj-pnl .mud-icon-root {
+    vertical-align: -0.125em;
+    margin-right: 2px;
 }
 
 .tj-tile-secondary {
@@ -1075,7 +1091,7 @@ a.tj-row:hover {
     }
 
     .mud-icon-button {
-        min-width: 44px;
+        min-width: 44px !important;
     }
 
     .mud-chip.mud-clickable, .mud-chip:has(.mud-chip-close-button) {
@@ -1107,6 +1123,13 @@ a.tj-row:hover {
 }
 
 /* Text for screen readers only. */
+/* Scroll boxes hold their screen-reader text, so it can't widen the page. */
+.table-scroll,
+.mud-table-container,
+.tj-pnl {
+    position: relative;
+}
+
 .tj-sr-only {
     position: absolute !important;
     width: 1px;
@@ -1154,6 +1177,13 @@ a.tj-row:hover {
 
 .mud-data-grid.tj-card {
     overflow: hidden;
+}
+
+/* Above phone width a grid's own cells carry the card's inner spacing, so no width is lost to padding. */
+@media (min-width: 600px) {
+    .mud-data-grid.tj-card {
+        padding: 0;
+    }
 }
 
 /* The list scrolls inside its card with the header row kept in view. */

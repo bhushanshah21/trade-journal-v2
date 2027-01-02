@@ -1,5 +1,5 @@
 @using TradeJournal.Domain.Auditing
-@* An audit action as a coloured chip: creates green, updates blue, deletes red, sign-ins neutral, failed sign-ins amber. *@
+@* An audit action as a coloured chip: creates green, updates blue, deletes red, sign-ins neutral, failed sign-ins amber. The text is the action's name, as the Action filter lists it. *@
 <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@ColorOf(Action)" Class="ma-0" data-testid="audit-action">@Text(Action)</MudChip>
 
 @code {
@@ -16,12 +16,6 @@
         _ => Color.Default,
     };
 
-    internal static string Text(AuditAction action) => action switch
-    {
-        AuditAction.LoginFailed => "Failed login",
-        AuditAction.RoleAdded => "Role added",
-        AuditAction.RoleRemoved => "Role removed",
-        AuditAction.SettingChanged => "Setting changed",
-        _ => action.ToString(),
-    };
+    /// <summary>The action's own name, as the Action filter lists it.</summary>
+    internal static string Text(AuditAction action) => action.ToString();
 }
