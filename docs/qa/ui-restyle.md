@@ -2,7 +2,7 @@
 
 - Branch: `feature/ui-restyle` from `main` at `159e549` (after `ui-fixes` merged), checked against `docs/plans/ui-restyle.md` and CLAUDE.md
 - Date: 2027-01-02
-- **Overall result: PASS, with 3 deviations from the plan (D1 to D3) and 1 flaky E2E test (D4). No open defect blocks the merge.**
+- **Overall result: PASS, with 3 deviations from the plan (D1 to D3) and 1 fixed test defect (D4). No open defect blocks the merge.**
 
 The developer and QA passes ran in one Claude Code session, not as separate `developer` and `qa` agents, so `metrics/agent-runs.jsonl` has no agent-run lines for this feature. The plan approval is logged as an intervention.
 
@@ -18,7 +18,7 @@ Evidence comes from the unit suites, the Playwright E2E suite, and layout probes
 | Architecture.Tests | 8 passed |
 | Infrastructure.Tests (Testcontainers Postgres) | 162 passed |
 | Web.Tests (bUnit) | 195 passed (132 before, 63 new in `Restyle/`) |
-| E2E (Playwright .NET) | 38 tests (30 existing, 8 new in `RestyleFlowTests`). 4 full runs: 37/38 once, then 38/38 three times in a row. See D4. |
+| E2E (Playwright .NET) | 38 tests (30 existing, 8 new in `RestyleFlowTests`). 38/38 in 3 full runs after the D4 fix. |
 
 E2E ran on a local headless Chromium (`@sparticuz/chromium`) because `playwright install` can't download browsers here. `AppFixture` now takes `E2E_CHROMIUM_PATH` and `E2E_CHROMIUM_ARGS`; without them it behaves as before, so CI is unchanged.
 
@@ -54,7 +54,7 @@ Before and after screenshots (13 pages, desktop 1440 and phone 390, light and da
 | 24 | `ui-fixes` checks still pass | All `UiFixes*` and `Criterion_*` tests from `ui-fixes` pass. No page scrolls sideways at 390px (13 pages, light and dark). The first probe found `/stats` at 432px: the screen-reader text inside the R columns escaped the table's scroll box; fixed with a positioning context. The Figures table now wraps so its values stay in view on a phone. | PASS |
 | 25 | Sign-in card with logo at 375 and 1440, light and dark; errors as today | E2E theme test and the existing auth flows (wrong password, empty fields). Screenshots `after-*-sign-in.png`. | PASS |
 | 26 | Same audit rows; theme and collapse write none and make no server call | No Application, Infrastructure or command changed; Infrastructure audit tests pass. The theme and sidebar state live in `localStorage` through JS interop (`UiPreferences`); bUnit checks the browser call and that no audit entry is written. | PASS |
-| 27 | `-warnaserror` build and all tests pass; E2E flows pass; no secret committed | Table above. The diff has no keys, passwords or connection strings; the sample-data passwords live only in a local seed tool outside the repo. | PASS (with D4) |
+| 27 | `-warnaserror` build and all tests pass; E2E flows pass; no secret committed | Table above. The diff has no keys, passwords or connection strings; the sample-data passwords live only in a local seed tool outside the repo. | PASS |
 
 ## CLAUDE.md rules
 
@@ -71,4 +71,4 @@ Before and after screenshots (13 pages, desktop 1440 and phone 390, light and da
 1. **D1 (Low, deviation): the trades list shows one tag chip, not two.** At 1440 with the nav open the table fits with 0px to spare; a second chip pushes the Tags column out of the card, which breaks criterion 14 and `ui-fixes` criterion 2. The list keeps `ui-fixes`' one chip and "+N" with the tooltip. The journal shows two.
 2. **D2 (Low, deviation): Show DTE and Show deleted stay as switches in the page header**, not in an options menu, so existing tests and selectors keep working.
 3. **D3 (Low, deviation): smaller choices.** Portfolio Edit and Delete are visible buttons on each card, not a card menu. The fill dialog has no calculated preview box (that would be new computation). Journal day totals add up the figures already in the DTOs. Close as expired stays in the trade header on phones. The audit action chip text keeps the enum names (for example `LoginFailed`). The trade page adds a "No stop" warning chip.
-4. **D4 (Low, flaky test): `OptionFlowTests.Filter_the_list_by_options_and_see_the_contract_label` failed once in 4 full E2E runs** and passed on its own and in the next 3 full runs. The failure output wasn't kept. Steps: run the E2E suite several times. Expected: it always passes. Actual: it failed 1 time in 4.
+4. **D4 (Low, fixed): an E2E sign-in check sometimes failed.** `OptionFlowTests.Filter_the_list_by_options_and_see_the_contract_label` failed once in 4 local runs, and on PR 19's first CI run `TradeFlowTests.Plan_scale_in_...` failed in `Steps.ExpectSignedInAsAsync`. The helper opens the user menu to read the email, then presses Escape, and the menu sometimes ignores Escape because its keyboard handler isn't listening yet. `Steps.CloseUserMenuAsync` now presses Escape and, if the menu is still open after 2 seconds, clicks the menu button again. After the fix the suite passed 38 of 38 in 3 full local runs in a row.

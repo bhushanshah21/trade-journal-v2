@@ -40,8 +40,31 @@ public static partial class Steps
     {
         await OpenUserMenuAsync(page);
         await Assertions.Expect(page.GetByTestId("current-user")).ToHaveTextAsync(email);
+        await CloseUserMenuAsync(page);
+    }
+
+    /// <summary>
+    /// Escape only closes the menu once its keyboard handler is listening, which can lag the first paint,
+    /// so a second try clicks the activator again (or the overlay above it), which closes an open menu.
+    /// </summary>
+    public static async Task CloseUserMenuAsync(IPage page)
+    {
+        var current = page.GetByTestId("current-user");
         await page.Keyboard.PressAsync("Escape");
-        await Assertions.Expect(page.GetByTestId("current-user")).ToBeHiddenAsync();
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                await Assertions.Expect(current).ToBeHiddenAsync(new() { Timeout = 2000 });
+                return;
+            }
+            catch (PlaywrightAssertionException)
+            {
+                await page.GetByTestId("user-menu").Locator("button").First.ClickAsync(new() { Force = true });
+            }
+        }
+
+        await Assertions.Expect(current).ToBeHiddenAsync();
     }
 
     public static Task OpenUserMenuAsync(IPage page) => page.GetByTestId("user-menu").Locator("button").First.ClickAsync();
