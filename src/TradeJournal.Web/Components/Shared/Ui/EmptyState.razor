@@ -1,0 +1,30 @@
+@* What a page shows when there's nothing in it yet, or nothing matches: an icon, a title, one line and the right action. *@
+<div class="tj-empty @Class" role="status" @attributes="Attributes">
+    <span class="tj-empty-icon" aria-hidden="true"><MudIcon Icon="@Icon" /></span>
+    <h2 class="tj-empty-title" data-testid="empty-title">@Title</h2>
+    @if (!string.IsNullOrEmpty(Text))
+    {
+        <p class="tj-empty-text">@Text</p>
+    }
+    @Action
+</div>
+
+@code {
+    [Parameter]
+    public string Icon { get; set; } = Icons.Material.Outlined.Inbox;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Text { get; set; }
+
+    [Parameter]
+    public RenderFragment? Action { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? Attributes { get; set; }
+}

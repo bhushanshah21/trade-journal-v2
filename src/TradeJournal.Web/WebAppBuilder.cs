@@ -49,6 +49,8 @@ public static class WebAppBuilder
         services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
         services.AddScoped<CircuitHandler, UserCircuitHandler>();
         services.AddScoped<BrowserTime>();
+        services.AddScoped<UiPreferences>();
+        services.AddScoped<ShellState>();
 
         services.AddAuthentication(options =>
             {

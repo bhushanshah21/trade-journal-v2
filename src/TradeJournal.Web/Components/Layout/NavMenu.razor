@@ -1,18 +1,34 @@
-<MudNavMenu>
-    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Home</MudNavLink>
+@* The sidebar, in sections: Overview, Trading, Setup, and Admin for admins only. Collapsed to icons, each link keeps its
+   name as a tooltip and an accessible label. *@
+<MudNavMenu Class="tj-nav" data-testid="nav-menu">
+    <span class="tj-nav-section" data-testid="nav-section-overview">Overview</span>
+    @Link("/", "Home", Icons.Material.Outlined.Home, NavLinkMatch.All)
     <AuthorizeView>
-        <MudNavLink Href="/portfolios" Icon="@Icons.Material.Filled.AccountBalanceWallet">Portfolios</MudNavLink>
-        <MudNavLink Href="/trades" Icon="@Icons.Material.Filled.ShowChart">Trades</MudNavLink>
-        <MudNavLink Href="/journal" Icon="@Icons.Material.Filled.MenuBook">Journal</MudNavLink>
-        <MudNavLink Href="/stats" Icon="@Icons.Material.Filled.BarChart">Stats</MudNavLink>
-        <MudNavLink Href="/settings" Icon="@Icons.Material.Filled.Tune">Settings</MudNavLink>
-        <MudNavLink Href="/account/manage" Icon="@Icons.Material.Filled.Person">Account</MudNavLink>
+        <span class="tj-nav-section" data-testid="nav-section-trading">Trading</span>
+        @Link("/trades", "Trades", Icons.Material.Outlined.CandlestickChart)
+        @Link("/journal", "Journal", Icons.Material.Outlined.MenuBook, NavLinkMatch.All)
+        @Link("/stats", "Stats", Icons.Material.Outlined.Insights)
+        <span class="tj-nav-section" data-testid="nav-section-setup">Setup</span>
+        @Link("/portfolios", "Portfolios", Icons.Material.Outlined.AccountBalanceWallet)
+        @Link("/journal/labels", "Labels", Icons.Material.Outlined.Label)
+        @Link("/settings", "Settings", Icons.Material.Outlined.Tune)
     </AuthorizeView>
     <AuthorizeView Roles="@Roles.Admin">
-        <MudNavGroup Title="Admin" Icon="@Icons.Material.Filled.AdminPanelSettings" Expanded="true" data-testid="admin-nav">
-            <MudNavLink Href="/admin/users" Icon="@Icons.Material.Filled.People">Users</MudNavLink>
-            <MudNavLink Href="/admin/settings" Icon="@Icons.Material.Filled.Settings">App settings</MudNavLink>
-            <MudNavLink Href="/admin/audit" Icon="@Icons.Material.Filled.History">Audit trail</MudNavLink>
-        </MudNavGroup>
+        <div data-testid="admin-nav">
+            <span class="tj-nav-section" data-testid="nav-section-admin">Admin</span>
+            @Link("/admin/users", "Users", Icons.Material.Outlined.People)
+            @Link("/admin/settings", "App settings", Icons.Material.Outlined.Settings)
+            @Link("/admin/audit", "Audit trail", Icons.Material.Outlined.History)
+        </div>
     </AuthorizeView>
 </MudNavMenu>
+
+@code {
+    /// <summary>The sidebar shows icons only; names move to tooltips.</summary>
+    [Parameter]
+    public bool Collapsed { get; set; }
+
+    private RenderFragment Link(string href, string text, string icon, NavLinkMatch match = NavLinkMatch.Prefix) =>
+        @<MudNavLink Href="@href" Match="@match" Icon="@icon"
+                     UserAttributes="@(Collapsed ? new Dictionary<string, object?> { ["title"] = text, ["aria-label"] = text } : new Dictionary<string, object?>())">@text</MudNavLink>;
+}

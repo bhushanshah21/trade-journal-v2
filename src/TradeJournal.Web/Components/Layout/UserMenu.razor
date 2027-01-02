@@ -1,0 +1,49 @@
+@* The signed-in user's menu: their email, Account, the theme choice and Sign out. *@
+<MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true" data-testid="user-menu"
+         AriaLabel="Account menu" PopoverClass="tj-user-popover">
+    <ActivatorContent>
+        <MudIconButton Icon="@Icons.Material.Outlined.AccountCircle" Color="Color.Inherit" aria-label="Account menu" data-testid="user-menu-button" />
+    </ActivatorContent>
+    <ChildContent>
+        <div class="px-4 pt-3 pb-2" style="max-width:280px">
+            <MudText Typo="Typo.caption" Class="tj-muted d-block">Signed in as</MudText>
+            <MudText Typo="Typo.body2" Style="font-weight:500; overflow-wrap:anywhere" data-testid="current-user">@Email</MudText>
+        </div>
+        <MudDivider />
+        <MudMenuItem Href="/account/manage" ForceLoad="true" Icon="@Icons.Material.Outlined.Person" data-testid="menu-account">Account</MudMenuItem>
+        <MudDivider />
+        <MudText Typo="Typo.caption" Class="tj-muted d-block px-4 pt-2">Theme</MudText>
+        @ThemeItem(ThemeMode.Light, "Light", Icons.Material.Outlined.LightMode)
+        @ThemeItem(ThemeMode.Dark, "Dark", Icons.Material.Outlined.DarkMode)
+        @ThemeItem(ThemeMode.Device, "Device", Icons.Material.Outlined.Contrast)
+        <MudDivider />
+        <form action="/account/logout" method="post" class="px-2 py-1">
+            <AntiforgeryToken />
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Text" FullWidth="true" StartIcon="@Icons.Material.Outlined.Logout"
+                       Class="justify-start" data-testid="logout">Sign out</MudButton>
+        </form>
+    </ChildContent>
+</MudMenu>
+
+@code {
+    [Parameter]
+    public string? Email { get; set; }
+
+    [Parameter]
+    public ThemeMode Mode { get; set; }
+
+    [Parameter]
+    public EventCallback<ThemeMode> ModeChanged { get; set; }
+
+    private RenderFragment ThemeItem(ThemeMode mode, string text, string icon) =>
+        @<MudMenuItem Icon="@icon" OnClick="@(() => ModeChanged.InvokeAsync(mode))" AutoClose="false"
+                      data-testid="@($"theme-{UiPreferences.Name(mode)}")" aria-checked="@(Mode == mode ? "true" : "false")" role="menuitemradio">
+            <span class="d-flex align-center justify-space-between" style="gap:12px">
+                <span>@text</span>
+                @if (Mode == mode)
+                {
+                    <MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" Color="Color.Primary" aria-hidden="true" />
+                }
+            </span>
+        </MudMenuItem>;
+}

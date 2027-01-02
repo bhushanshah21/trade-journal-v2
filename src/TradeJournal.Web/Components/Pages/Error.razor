@@ -6,14 +6,17 @@
 
 <PageTitle>Error</PageTitle>
 
-<MudAlert Severity="Severity.Error" Class="mb-4">
-    <MudText Typo="Typo.h5" HtmlTag="h1">Something went wrong</MudText>
-    <MudText>An error occurred while processing your request.</MudText>
-    @if (!string.IsNullOrEmpty(RequestId))
-    {
-        <MudText Typo="Typo.body2">Request ID: <code>@RequestId</code></MudText>
-    }
-</MudAlert>
+<section class="tj-auth-card" data-testid="auth-card">
+    <EmptyState Icon="@Icons.Material.Outlined.ErrorOutline" Title="Something went wrong" Text="An error occurred while processing your request." Class="pa-0">
+        <Action>
+            @if (!string.IsNullOrEmpty(RequestId))
+            {
+                <MudText Typo="Typo.body2" Class="tj-muted mb-3">Request ID: <code>@RequestId</code></MudText>
+            }
+            <MudButton Href="/" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false">Go to the home page</MudButton>
+        </Action>
+    </EmptyState>
+</section>
 
 @code {
     [CascadingParameter]

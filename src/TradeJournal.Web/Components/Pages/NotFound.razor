@@ -4,8 +4,11 @@
 
 <PageTitle>Not found</PageTitle>
 
-<MudPaper Class="pa-8" Elevation="2">
-    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Not found</MudText>
-    <MudText Class="mb-4">Sorry, the page you are looking for does not exist.</MudText>
-    <MudButton Href="/" Variant="Variant.Filled" Color="Color.Primary">Go to the home page</MudButton>
-</MudPaper>
+<section class="tj-auth-card" data-testid="auth-card">
+    <EmptyState Icon="@Icons.Material.Outlined.SearchOff" Title="Page not found" Text="Sorry, the page you are looking for does not exist." Class="pa-0"
+                data-testid="not-found">
+        <Action>
+            <MudButton Href="/" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false">Go to the home page</MudButton>
+        </Action>
+    </EmptyState>
+</section>

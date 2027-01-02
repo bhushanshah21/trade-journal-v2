@@ -22,11 +22,11 @@
         }
         else
         {
-            <MudSimpleTable Dense="true" Class="mb-4" data-testid="audit-meta">
+            <MudSimpleTable Dense="true" Elevation="0" Class="mb-4 compact-table" data-testid="audit-meta">
                 <tbody>
                     <tr><th>When</th><td>@Time.FormatWithSeconds(_entry.OccurredAtUtc)</td></tr>
                     <tr><th>User</th><td>@(_entry.UserName ?? "(anonymous)")</td></tr>
-                    <tr><th>Action</th><td>@_entry.Action</td></tr>
+                    <tr><th>Action</th><td><AuditActionChip Action="_entry.Action" /></td></tr>
                     <tr><th>Entity</th><td>@_entry.EntityType @_entry.EntityKey</td></tr>
                     <tr><th>IP address</th><td>@_entry.IpAddress</td></tr>
                     <tr><th>Correlation id</th><td>@_entry.CorrelationId</td></tr>
@@ -38,13 +38,13 @@
                     Dollar amounts are hidden by this user's preference.
                 </MudAlert>
             }
-            <MudGrid>
+            <MudGrid Spacing="2">
                 <MudItem xs="12" md="6">
-                    <MudText Typo="Typo.subtitle2">Before</MudText>
+                    <MudText Typo="Typo.subtitle2" Class="tj-muted mb-1">Before</MudText>
                     <MudPaper Outlined="true" Class="pa-2 audit-json" data-testid="before-json"><pre>@Pretty(_entry.BeforeJson)</pre></MudPaper>
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudText Typo="Typo.subtitle2">After</MudText>
+                    <MudText Typo="Typo.subtitle2" Class="tj-muted mb-1">After</MudText>
                     <MudPaper Outlined="true" Class="pa-2 audit-json" data-testid="after-json"><pre>@Pretty(_entry.AfterJson)</pre></MudPaper>
                 </MudItem>
             </MudGrid>

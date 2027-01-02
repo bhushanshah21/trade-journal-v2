@@ -1,0 +1,24 @@
+@using TradeJournal.Domain.Trades
+@* Long or short, with an arrow so it isn't told by colour or wording alone. *@
+<span class="tj-direction @Class" @attributes="Attributes">
+    <MudIcon Icon="@(Direction == TradeDirection.Long ? Icons.Material.Rounded.NorthEast : Icons.Material.Rounded.SouthEast)" aria-hidden="true" />
+    <span data-testid="@TestId">@(Direction == TradeDirection.Long ? "Long" : "Short")@Suffix</span>
+</span>
+
+@code {
+    [Parameter]
+    public TradeDirection Direction { get; set; }
+
+    /// <summary>Text after the direction, for example " · Day".</summary>
+    [Parameter]
+    public string? Suffix { get; set; }
+
+    [Parameter]
+    public string? TestId { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? Attributes { get; set; }
+}

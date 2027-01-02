@@ -1,0 +1,66 @@
+@* A profit or loss figure: its sign, an arrow and the profit or loss colour; zero in the default colour with no arrow; "Hidden"
+   with an eye-off icon when the server withheld the amount. Colour is never the only signal, and a screen reader hears the
+   sign as a word. *@
+@if (IsHidden)
+{
+    <span class="tj-hidden @Class" @attributes="Attributes">
+        <MudIcon Icon="@Icons.Material.Outlined.VisibilityOff" aria-hidden="true" />
+        <span data-testid="@TestId">@TradeJournal.Web.Components.Pages.Trades.TradeFormat.Hidden</span>
+    </span>
+}
+else
+{
+    var tone = SignedFigure.ToneOf(Value);
+    <span class="tj-pnl @ToneClass(tone) @Class" @attributes="Attributes">
+        @if (tone == Tone.Profit && HasFigure)
+        {
+            <MudIcon Icon="@Icons.Material.Rounded.ArrowUpward" aria-hidden="true" />
+        }
+        else if (tone == Tone.Loss && HasFigure)
+        {
+            <MudIcon Icon="@Icons.Material.Rounded.ArrowDownward" aria-hidden="true" />
+        }
+        @if (HasFigure && tone != Tone.Neutral)
+        {
+            <span class="tj-sr-only" data-testid="@SpokenTestId">@SignedFigure.Spoken(Text, Value)</span>
+        }
+        <span data-testid="@TestId" aria-hidden="@(HasFigure && tone != Tone.Neutral ? "true" : null)">@SignedFigure.Text(Text, Value)</span>
+    </span>
+}
+
+@code {
+    /// <summary>The figure as the page's format helper writes it, for example "1,252.00", "USD -80.00", "2.02R" or "Hidden".</summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>The number behind it, for the sign and colour; null when there's none.</summary>
+    [Parameter]
+    public decimal? Value { get; set; }
+
+    [Parameter]
+    public bool Hidden { get; set; }
+
+    /// <summary>Goes on the element holding the figure's text, so tests read exactly the figure.</summary>
+    [Parameter]
+    public string? TestId { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? Attributes { get; set; }
+
+    private bool IsHidden => Hidden || Text == TradeJournal.Web.Components.Pages.Trades.TradeFormat.Hidden;
+
+    private bool HasFigure => Value is not null && Text.Any(char.IsAsciiDigit);
+
+    private string? SpokenTestId => TestId is null ? null : TestId + "-spoken";
+
+    internal static string ToneClass(Tone tone) => tone switch
+    {
+        Tone.Profit => "tj-profit",
+        Tone.Loss => "tj-loss",
+        Tone.Warning => "tj-warning-text",
+        _ => "tj-neutral",
+    };
+}

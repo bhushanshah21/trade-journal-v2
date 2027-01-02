@@ -13,10 +13,12 @@
 @inject NavigationManager Navigation
 @inject BrowserTime Time
 @inject IDateTimeProvider Clock
+@inject IJSRuntime JS
 
 <PageTitle>New trade</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">New trade</MudText>
+<PageHeader Title="New trade" Breadcrumbs="@(new[] { new Crumb("Trades", "/trades"), new Crumb("New trade") })"
+            Subtitle="Plan it now or log it after you're filled. Only the portfolio and symbol are required." />
 
 @if (_options is null)
 {
@@ -24,17 +26,32 @@
 }
 else if (_options.Portfolios.Count == 0)
 {
-    <MudPaper Class="pa-8 d-flex flex-column align-center" Elevation="1" data-testid="trade-needs-portfolio">
-        <MudText Typo="Typo.h6" Class="mb-2">Create a portfolio first</MudText>
-        <MudText Typo="Typo.body2" Class="mb-4">A trade belongs to a portfolio, which sets its currency and the balance that risk is measured against.</MudText>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/portfolios">Go to Portfolios</MudButton>
-    </MudPaper>
+    <SectionCard>
+        <EmptyState Icon="@Icons.Material.Outlined.AccountBalanceWallet" Title="Create a portfolio first"
+                    Text="A trade belongs to a portfolio, which sets its currency and the balance that risk is measured against." data-testid="trade-needs-portfolio">
+            <Action>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="/portfolios">Go to Portfolios</MudButton>
+            </Action>
+        </EmptyState>
+    </SectionCard>
 }
 else
 {
+    @if (_errors.Count > 0)
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4 tj-error-summary" data-testid="error-summary">
+            <strong>@(ErrorLinks.Count == 1 ? "Fix 1 thing to save the trade:" : $"Fix {ErrorLinks.Count} things to save the trade:")</strong>
+            <ul>
+                @foreach (var (anchor, message) in ErrorLinks)
+                {
+                    <li><a href="@($"trades/new#{anchor}")" @onclick="@(() => FocusAsync(anchor))" @onclick:preventDefault="true" data-testid="error-summary-link">@message</a></li>
+                }
+            </ul>
+        </MudAlert>
+    }
     <MudGrid Spacing="4">
         <MudItem xs="12" md="8">
-            <MudPaper Class="pa-4" Elevation="1">
+            <SectionCard Title="Trade" data-testid="section-trade">
                 <MudStack Spacing="3">
                     <MudToggleGroup T="InstrumentType" Value="_instrument" ValueChanged="OnInstrumentChanged" SelectionMode="SelectionMode.SingleSelection"
                                     Color="Color.Primary" CheckMark="false" data-testid="trade-instrument">
@@ -43,7 +60,7 @@ else
                     </MudToggleGroup>
                     @if (IsOption)
                     {
-                        <MudGrid Spacing="2" data-testid="option-contract">
+                        <MudGrid Spacing="2" data-testid="option-contract" id="f-contract">
                             <MudItem xs="12" sm="6" md="3">
                                 <MudText Typo="Typo.caption">Call or put</MudText>
                                 <MudRadioGroup T="OptionType?" Value="_optionType" ValueChanged="OnOptionTypeChanged" data-testid="option-type">
@@ -79,7 +96,7 @@ else
                         </MudGrid>
                     }
                     <MudGrid Spacing="2">
-                        <MudItem xs="12" sm="6">
+                        <MudItem xs="12" sm="6" id="f-portfolio">
                             <MudSelect T="Guid?" Value="_portfolioId" ValueChanged="OnPortfolioChanged" Label="Portfolio" Variant="Variant.Outlined"
                                        Error="@HasError("PortfolioId")" ErrorText="@ErrorFor("PortfolioId")" data-testid="trade-portfolio">
                                 @foreach (var portfolio in _options.Portfolios)
@@ -88,7 +105,7 @@ else
                                 }
                             </MudSelect>
                         </MudItem>
-                        <MudItem xs="12" sm="6">
+                        <MudItem xs="12" sm="6" id="f-symbol">
                             <MudTextField T="string" @bind-Value="_symbol" Label="Symbol" Variant="Variant.Outlined" MaxLength="@Symbol.MaxLength"
                                           Error="@HasError("Symbol")" ErrorText="@ErrorFor("Symbol")"
                                           UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-symbol-input" })" />
@@ -108,23 +125,36 @@ else
                                 <MudSelectItem T="TradeStyle?" Value="@((TradeStyle?)TradeStyle.Swing)">Swing</MudSelectItem>
                             </MudSelect>
                         </MudItem>
-                        <MudItem xs="12" sm="6">
+                    </MudGrid>
+                </MudStack>
+            </SectionCard>
+
+            <SectionCard Title="Plan" Subtitle="Planned entry, stop and targets. Risk and R are measured from the stop." data-testid="section-plan">
+                <MudStack Spacing="3">
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" sm="6" id="f-planned-entry">
                             <MudNumericField T="decimal?" Value="_plannedEntry" ValueChanged="OnPlannedEntryChanged" Label="@(IsOption ? "Planned premium" : "Planned entry")" Variant="Variant.Outlined" HideSpinButtons="true"
                                              Error="@HasError("PlannedEntryPrice")" ErrorText="@ErrorFor("PlannedEntryPrice")"
                                              UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-planned-entry" })" />
                         </MudItem>
-                        <MudItem xs="12" sm="6">
+                        <MudItem xs="12" sm="6" id="f-initial-stop">
                             <MudNumericField T="decimal?" Value="_initialStop" ValueChanged="OnInitialStopChanged" Label="@(IsOption ? "Stop premium" : "Initial stop")" Variant="Variant.Outlined" HideSpinButtons="true"
                                              Error="@HasError("InitialStop")" ErrorText="@ErrorFor("InitialStop")"
                                              UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-initial-stop" })" />
                         </MudItem>
                     </MudGrid>
 
-                    <MudText Typo="Typo.h6">Targets</MudText>
+                    <div id="f-targets">
+                    <MudText Typo="Typo.subtitle2" Class="tj-muted mb-1">Targets</MudText>
                     <TargetsEditor Rows="_targets" PlannedR="_plannedR" Error="@ErrorFor("Targets")" Changed="PreviewAsync" PriceLabel="@(IsOption ? "Premium" : "Price")" />
+                    </div>
+                </MudStack>
+            </SectionCard>
 
+            <SectionCard Title="Notes and labels" data-testid="section-notes">
+                <MudStack Spacing="3">
                     <MudGrid Spacing="2">
-                        <MudItem xs="12" sm="8">
+                        <MudItem xs="12" sm="8" id="f-setup">
                             <MudAutocomplete T="string" @bind-Value="_setup" Label="Setup" Variant="Variant.Outlined" MaxLength="@TradeText.SetupMaxLength"
                                              SearchFunc="SearchSetupsAsync" CoerceValue="true" CoerceText="false"
                                              Error="@HasError("Setup")" ErrorText="@ErrorFor("Setup")"
@@ -134,7 +164,7 @@ else
                             <MudText Typo="Typo.caption">Rating</MudText>
                             <MudRating @bind-SelectedValue="_rating" data-testid="trade-rating" />
                         </MudItem>
-                        <MudItem xs="12" sm="6">
+                        <MudItem xs="12" sm="6" id="f-labels">
                             <LabelPicker Kind="LabelKind.Tag" Label="Tags" @bind-Names="_tagNames" Suggestions="TagSuggestions" Error="@LabelErrors("TagNames")" TestId="trade-tags" />
                         </MudItem>
                         <MudItem xs="12" sm="6">
@@ -146,17 +176,21 @@ else
                                 <MudText Typo="Typo.body2" Color="Color.Error" data-testid="labels-error">@labelsError</MudText>
                             </MudItem>
                         }
-                        <MudItem xs="12">
+                        <MudItem xs="12" id="f-notes">
                             <MudTextField T="string" @bind-Value="_notes" Label="Notes" Variant="Variant.Outlined" Lines="3" MaxLength="@TradeText.NotesMaxLength"
                                           Error="@HasError("Notes")" ErrorText="@ErrorFor("Notes")"
                                           UserAttributes="@(new Dictionary<string, object?> { ["data-testid"] = "trade-notes" })" />
                         </MudItem>
                     </MudGrid>
+                </MudStack>
+            </SectionCard>
 
+            <SectionCard Title="Entry" Subtitle="Already in the trade? Add the first fill now." data-testid="section-entry">
+                <MudStack Spacing="3">
                     <MudSwitch T="bool" Value="_entered" ValueChanged="OnEnteredChanged" Color="Color.Primary" Label="Entered already" data-testid="trade-entered" />
                     @if (_entered)
                     {
-                        <MudGrid Spacing="2" data-testid="first-fill">
+                        <MudGrid Spacing="2" data-testid="first-fill" id="f-first-fill">
                             <MudItem xs="12" sm="4">
                                 <MudNumericField T="decimal?" Value="_fillQuantity" ValueChanged="OnFillQuantityChanged" Label="@QuantityLabel"
                                                  Variant="Variant.Outlined" HideSpinButtons="true" Error="@HasError("FirstFill.Quantity")" ErrorText="@ErrorFor("FirstFill.Quantity")"
@@ -183,16 +217,16 @@ else
                         </MudGrid>
                     }
                 </MudStack>
-            </MudPaper>
-            <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-4">
-                <MudButton Href="/trades" data-testid="cancel-trade">Cancel</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-testid="save-trade">Save trade</MudButton>
-            </MudStack>
+            </SectionCard>
+            <div class="tj-action-bar" data-testid="trade-action-bar">
+                <MudButton Href="/trades" Variant="Variant.Text" data-testid="cancel-trade">Cancel</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Rounded.Check" OnClick="SaveAsync" Disabled="_saving" data-testid="save-trade">Save trade</MudButton>
+            </div>
         </MudItem>
         <MudItem xs="12" md="4">
-            <MudPaper Class="pa-4" Elevation="1" data-testid="trade-preview">
-                <MudText Typo="Typo.h6" GutterBottom="true">Preview</MudText>
-                <MudSimpleTable Dense="true" Elevation="0">
+            <MudPaper Elevation="0" Class="tj-card tj-section tj-sticky-side" data-testid="trade-preview">
+                <h2 class="tj-section-title mb-2">Preview</h2>
+                <MudSimpleTable Dense="true" Elevation="0" Class="compact-table">
                     <tbody>
                         <tr><td>Risk %</td><td data-testid="preview-risk">@(_preview?.RiskPercent is { } risk ? TradeFormat.Percent(risk) : _initialStop is null ? TradeFormat.NoStop : TradeFormat.None)</td></tr>
                         <tr><td>Position size %</td><td data-testid="preview-size">@TradeFormat.Percent(_preview?.PositionSizePercent)</td></tr>
@@ -202,7 +236,7 @@ else
                         }
                     </tbody>
                 </MudSimpleTable>
-                <MudText Typo="Typo.caption">@(IsOption
+                <MudText Typo="Typo.caption" Class="tj-muted d-block mt-2">@(IsOption
                     ? "Risk %, size % and notional % need a first fill; notional % is strike × multiplier × contracts against the balance."
                     : "Risk % and size % need a first fill; planned R per target shows in the targets table.")</MudText>
             </MudPaper>
@@ -278,6 +312,40 @@ else
         : _direction == TradeDirection.Long ? "Shares bought" : "Shares sold short";
 
     private bool HasError(string field) => _errors.ContainsKey(field);
+
+    /// <summary>Each distinct message once, with the part of the form it belongs to, for the summary at the top.</summary>
+    internal IReadOnlyList<(string Anchor, string Message)> ErrorLinks => _errors
+        .SelectMany(e => e.Value.Select(m => (Anchor: AnchorFor(e.Key), Message: m)))
+        .DistinctBy(e => e.Message)
+        .ToList();
+
+    internal static string AnchorFor(string field) => field switch
+    {
+        "PortfolioId" => "f-portfolio",
+        "Symbol" => "f-symbol",
+        "PlannedEntryPrice" => "f-planned-entry",
+        "InitialStop" => "f-initial-stop",
+        "Setup" => "f-setup",
+        "Notes" => "f-notes",
+        "Rating" => "f-setup",
+        _ when field.StartsWith("Targets", StringComparison.Ordinal) => "f-targets",
+        _ when field.StartsWith("Contract", StringComparison.Ordinal) => "f-contract",
+        _ when field.StartsWith("FirstFill", StringComparison.Ordinal) => "f-first-fill",
+        _ when field.StartsWith("TagNames", StringComparison.Ordinal) || field.StartsWith("MistakeNames", StringComparison.Ordinal) || field == "Labels" => "f-labels",
+        _ => "f-symbol",
+    };
+
+    private async Task FocusAsync(string anchor)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("tradeJournal.ui.focusField", anchor);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            // Nothing to focus; the summary still lists the problem.
+        }
+    }
 
     private string? ErrorFor(string field) => _errors.TryGetValue(field, out var messages) ? string.Join(" ", messages) : null;
 

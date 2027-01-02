@@ -1,0 +1,28 @@
+@* A titled group of tiles in a responsive grid: four to a row on wide screens, two on tablets and phones. *@
+<section class="tj-tile-group @Class" aria-label="@Title" @attributes="Attributes">
+    @if (!string.IsNullOrEmpty(Title))
+    {
+        <h2 class="tj-tile-group-title">@Title</h2>
+    }
+    <div class="tj-tile-grid @(Auto ? "tj-tile-grid-auto" : null)">
+        @ChildContent
+    </div>
+</section>
+
+@code {
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>Fit as many tiles to a row as the width allows instead of four.</summary>
+    [Parameter]
+    public bool Auto { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? Attributes { get; set; }
+}

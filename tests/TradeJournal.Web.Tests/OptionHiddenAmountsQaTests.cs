@@ -67,10 +67,10 @@ public sealed class OptionHiddenAmountsQaTests : WebTestContext
         cut.Find("[data-testid=metric-fees]").TextContent.Should().Be("Hidden");
         cut.Find("[data-testid=metric-risk]").TextContent.Should().Be("Hidden");
         cut.FindAll("[data-testid=metric-open-quantity]").Should().BeEmpty("a closed trade has no open quantity tile (ui-fixes 13)");
-        cut.Find("[data-testid=metric-pnl-percent]").TextContent.Should().Be("20.00%");
+        cut.Find("[data-testid=metric-pnl-percent]").TextContent.Should().Be("+20.00%");
         cut.Find("[data-testid=metric-avg-entry]").TextContent.Should().Be("5.00");
         cut.Find("[data-testid=metric-avg-exit]").TextContent.Should().Be("6.00");
-        cut.Find("[data-testid=metric-r]").TextContent.Should().Be("0.50R");
+        cut.Find("[data-testid=metric-r]").TextContent.Should().Be("+0.50R");
         foreach (var number in HiddenNumbers)
         {
             HiddenMarkup.WithoutGuids(cut.Markup).Should().NotContain(number);

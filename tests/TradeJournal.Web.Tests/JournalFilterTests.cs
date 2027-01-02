@@ -156,8 +156,8 @@ public sealed class JournalFilterTests : WebTestContext
         Trades.Seed(JournalTrades.Closed(UserId, portfolio.Id, "TSLA", 95m, at: JournalTrades.T0.AddDays(-2)));
         var cut = Render<Trades>();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=trade-symbol]").Select(e => e.TextContent.Trim()).Should().Equal("AAPL", "MSFT", "TSLA"));
-        cut.FindAll("[data-testid=trade-r]").Select(e => e.TextContent).Should().Equal("1.00R", "3.00R", "-1.00R");
-        cut.FindAll("[data-testid=trade-pnl-percent]").Select(e => e.TextContent).Should().Equal("5.00%", "15.00%", "-5.00%");
+        cut.FindAll("[data-testid=trade-r]").Select(e => e.TextContent).Should().Equal("+1.00R", "+3.00R", "−1.00R");
+        cut.FindAll("[data-testid=trade-pnl-percent]").Select(e => e.TextContent).Should().Equal("+5.00%", "+15.00%", "−5.00%");
 
         var header = cut.FindAll("th").First(th => th.TextContent.Trim() == "R");
         header.QuerySelector(".sortable-column-header")!.Click();

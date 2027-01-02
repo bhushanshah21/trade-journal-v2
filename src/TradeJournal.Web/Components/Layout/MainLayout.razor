@@ -1,44 +1,215 @@
 @inherits LayoutComponentBase
+@implements IAsyncDisposable
+@using TradeJournal.Application.Preferences
+@inject UiPreferences Prefs
+@inject ShellState Shell
+@inject IBrowserViewportService Viewport
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
 
-<MudThemeProvider Theme="AppTheme.Theme" @bind-IsDarkMode="_isDarkMode" />
+<MudThemeProvider @ref="_provider" Theme="AppTheme.Theme" IsDarkMode="_isDarkMode" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
 <MudLayout>
-    <MudAppBar Elevation="1">
-        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" aria-label="Toggle navigation" />
-        <MudText Typo="Typo.h6" Class="ml-2">TradeJournal</MudText>
+    <MudAppBar Elevation="0" Class="tj-appbar" Gutters="true">
+        <MudIconButton Icon="@Icons.Material.Rounded.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer"
+                       aria-label="@(_drawerOpen ? "Collapse navigation" : "Open navigation")" aria-expanded="@(_drawerOpen ? "true" : "false")" data-testid="nav-toggle" />
+        <BrandMark Class="ml-1" />
         <MudSpacer />
-        <MudTooltip Text="@(_isDarkMode ? "Switch to light theme" : "Switch to dark theme")">
-            <MudIconButton Icon="@(_isDarkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
-                           Color="Color.Inherit" OnClick="ToggleTheme" aria-label="Toggle theme" />
-        </MudTooltip>
         <AuthorizeView>
             <Authorized>
-                <MudText Typo="Typo.body2" Class="mx-2 d-none d-sm-flex" data-testid="current-user">@context.User.Identity?.Name</MudText>
-                <form action="/account/logout" method="post" class="d-inline">
-                    <AntiforgeryToken />
-                    <MudButton ButtonType="ButtonType.Submit" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Logout" data-testid="logout">Sign out</MudButton>
-                </form>
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                    @if (Shell.AmountsHidden == true)
+                    {
+                        <MudTooltip Text="Dollar amounts are hidden. Change it in Settings.">
+                            <MudChip T="string" Href="/settings" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" Icon="@Icons.Material.Outlined.VisibilityOff"
+                                     Class="tj-hidden-chip d-none d-sm-flex" data-testid="amounts-hidden-chip">Amounts hidden</MudChip>
+                            <MudIconButton Href="/settings" Icon="@Icons.Material.Outlined.VisibilityOff" Color="Color.Warning" Class="d-flex d-sm-none"
+                                           aria-label="Amounts hidden: open Settings" data-testid="amounts-hidden-icon" />
+                        </MudTooltip>
+                    }
+                    <MudButton Href="/trades/new" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add" DropShadow="false"
+                               Class="d-none d-sm-flex" data-testid="appbar-new-trade">New trade</MudButton>
+                    <MudIconButton Href="/trades/new" Icon="@Icons.Material.Rounded.Add" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small"
+                                   Class="d-flex d-sm-none" aria-label="New trade" data-testid="appbar-new-trade-icon" />
+                    <UserMenu Email="@context.User.Identity?.Name" Mode="_mode" ModeChanged="SetThemeAsync" />
+                </MudStack>
             </Authorized>
+            <NotAuthorized>
+                <MudIconButton Icon="@(_isDarkMode ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)" Color="Color.Inherit"
+                               OnClick="@(() => SetThemeAsync(_isDarkMode ? ThemeMode.Light : ThemeMode.Dark))"
+                               aria-label="@(_isDarkMode ? "Switch to light theme" : "Switch to dark theme")" data-testid="theme-toggle" />
+                <MudButton Href="/account/login" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Class="ml-1">Sign in</MudButton>
+            </NotAuthorized>
         </AuthorizeView>
     </MudAppBar>
-    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1">
-        <NavMenu />
+    <MudDrawer @bind-Open="_drawerOpen" Variant="_variant" ClipMode="DrawerClipMode.Always" Elevation="0" Class="tj-drawer"
+               OverlayAutoClose="true" data-testid="nav-drawer">
+        <div class="d-flex flex-column" style="height:100%">
+            <div class="flex-grow-1">
+                <NavMenu Collapsed="@(_variant == DrawerVariant.Mini && !_drawerOpen)" />
+            </div>
+            @if (_variant == DrawerVariant.Mini)
+            {
+                <div class="tj-drawer-footer">
+                    <MudTooltip Text="@(_drawerOpen ? "Collapse to icons" : "Expand")" Placement="Placement.Right">
+                        <MudIconButton Icon="@(_drawerOpen ? Icons.Material.Rounded.KeyboardDoubleArrowLeft : Icons.Material.Rounded.KeyboardDoubleArrowRight)"
+                                       OnClick="ToggleDrawer" aria-label="@(_drawerOpen ? "Collapse navigation to icons" : "Expand navigation")" data-testid="nav-collapse" />
+                    </MudTooltip>
+                </div>
+            }
+        </div>
     </MudDrawer>
     <MudMainContent>
-        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="pt-6 pb-6">
-            @Body
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="tj-content">
+            <CascadingValue Value="_isDarkMode" Name="IsDarkMode">
+                @Body
+            </CascadingValue>
         </MudContainer>
     </MudMainContent>
 </MudLayout>
 
 @code {
+    private readonly Guid _viewportId = Guid.NewGuid();
+    private MudThemeProvider? _provider;
     private bool _drawerOpen = true;
+    private DrawerVariant _variant = DrawerVariant.Mini;
     private bool _isDarkMode;
+    private ThemeMode _mode = ThemeMode.Device;
+    private bool? _navCollapsed;
+    private Breakpoint _breakpoint = Breakpoint.Lg;
 
-    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
 
-    private void ToggleTheme() => _isDarkMode = !_isDarkMode;
+    protected override async Task OnInitializedAsync()
+    {
+        // No prerendering: the browser is there, so the saved choices apply before the first paint of the layout.
+        var state = await Prefs.LoadAsync();
+        _mode = state.Mode;
+        _isDarkMode = state.Dark;
+        _navCollapsed = state.NavCollapsed;
+        _drawerOpen = _navCollapsed != true;
+        Shell.Changed += OnShellChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+        await LoadAmountsHiddenAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _provider is null)
+        {
+            return;
+        }
+
+        await _provider.WatchSystemDarkModeAsync(OnSystemDarkModeChanged);
+        await Viewport.SubscribeAsync(_viewportId, OnViewportChanged, new MudBlazor.Services.ResizeOptions { NotifyOnBreakpointOnly = true }, fireImmediately: true);
+    }
+
+    private async Task LoadAmountsHiddenAsync()
+    {
+        if (Shell.AmountsHidden is not null || AuthenticationState is null)
+        {
+            return;
+        }
+
+        var auth = await AuthenticationState;
+        if (auth.User.Identity?.IsAuthenticated != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var dispatcher = Services.GetService<IDispatcher>();
+            if (dispatcher is not null)
+            {
+                Shell.SetAmountsHidden((await dispatcher.Send(new GetMyPreferencesQuery())).HideDollarAmounts);
+            }
+        }
+        catch (Exception ex) when (UiErrors.IsExpected(ex))
+        {
+            // The chip is only an indicator; the pages enforce hidden amounts on the server either way.
+        }
+    }
+
+    private Task OnViewportChanged(BrowserViewportEventArgs args)
+    {
+        _breakpoint = args.Breakpoint;
+        if (args.Breakpoint <= Breakpoint.Sm)
+        {
+            // Tablets and phones: the menu opens over the page and closes after a tap.
+            _variant = DrawerVariant.Temporary;
+            _drawerOpen = false;
+        }
+        else
+        {
+            // From 1280px the sidebar is open unless the user collapsed it; from 960px it starts collapsed to icons.
+            _variant = DrawerVariant.Mini;
+            _drawerOpen = _navCollapsed is { } collapsed ? !collapsed : args.Breakpoint >= Breakpoint.Lg;
+        }
+
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ToggleDrawer()
+    {
+        _drawerOpen = !_drawerOpen;
+        if (_variant == DrawerVariant.Mini)
+        {
+            _navCollapsed = !_drawerOpen;
+            await Prefs.SetNavCollapsedAsync(!_drawerOpen);
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (_variant == DrawerVariant.Temporary && _drawerOpen)
+        {
+            _drawerOpen = false;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task SetThemeAsync(ThemeMode mode)
+    {
+        _mode = mode;
+        _isDarkMode = mode switch
+        {
+            ThemeMode.Dark => true,
+            ThemeMode.Light => false,
+            _ => _provider is not null && await _provider.GetSystemDarkModeAsync(),
+        };
+        await Prefs.SetThemeAsync(mode, _isDarkMode);
+    }
+
+    private async Task OnSystemDarkModeChanged(bool dark)
+    {
+        if (_mode != ThemeMode.Device)
+        {
+            return;
+        }
+
+        _isDarkMode = dark;
+        await Prefs.ApplyAsync(_mode, dark);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnShellChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        Shell.Changed -= OnShellChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+        try
+        {
+            await Viewport.UnsubscribeAsync(_viewportId);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            // The circuit is gone.
+        }
+    }
 }

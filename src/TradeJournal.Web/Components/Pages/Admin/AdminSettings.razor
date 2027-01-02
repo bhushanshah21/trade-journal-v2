@@ -8,9 +8,9 @@
 
 <PageTitle>App settings</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">App settings</MudText>
+<PageHeader Title="App settings" Subtitle="Settings that apply to every user." />
 
-<MudPaper Class="pa-4" Elevation="1" MaxWidth="560px">
+<SectionCard Title="Trade targets" Style="max-width:560px" data-testid="settings-targets">
     @if (_loaded)
     {
         <MudNumericField T="int" @bind-Value="_count" Label="Number of trade targets" Variant="Variant.Outlined"
@@ -20,7 +20,7 @@
         <MudAlert Severity="Severity.Info" Dense="true" Class="my-4">
             Lowering the number doesn't change existing trades.
         </MudAlert>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-testid="save-target-count">Save</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="SaveAsync" Disabled="_saving" data-testid="save-target-count">Save</MudButton>
         @if (_error is not null)
         {
             <MudText Color="Color.Error" Typo="Typo.body2" Class="mt-2" data-testid="target-count-error">@_error</MudText>
@@ -30,7 +30,7 @@
     {
         <MudProgressCircular Indeterminate="true" Size="Size.Small" />
     }
-</MudPaper>
+</SectionCard>
 
 @code {
     private int _count;

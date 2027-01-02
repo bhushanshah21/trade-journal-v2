@@ -5,8 +5,9 @@
 
 <PageTitle>Sign in</PageTitle>
 
-<MudPaper Class="pa-8" Elevation="2">
-    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Sign in</MudText>
+<section class="tj-auth-card" data-testid="auth-card">
+    <h1 class="tj-auth-title">Sign in</h1>
+    <p class="tj-auth-subtitle">Welcome back. Sign in to your trading journal.</p>
 
     @if (LoggedOut == "1")
     {
@@ -28,11 +29,11 @@
                       UserAttributes="@(new Dictionary<string, object?> { ["name"] = "email", ["autocomplete"] = "username", ["required"] = true, ["id"] = "email" })" />
         <MudTextField T="string" Label="Password" InputType="InputType.Password" Variant="Variant.Outlined" Class="mb-4"
                       UserAttributes="@(new Dictionary<string, object?> { ["name"] = "password", ["autocomplete"] = "current-password", ["required"] = true, ["id"] = "password" })" />
-        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" data-testid="login-submit">Sign in</MudButton>
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" DropShadow="false" Size="Size.Large" data-testid="login-submit">Sign in</MudButton>
     </form>
 
-    <MudText Class="mt-4">No account yet? <MudLink Href="/account/register">Register</MudLink></MudText>
-</MudPaper>
+    <MudText Class="mt-4 tj-muted">No account yet? <MudLink Href="/account/register">Create one</MudLink></MudText>
+</section>
 
 @code {
     [SupplyParameterFromQuery]

@@ -1,0 +1,27 @@
+@using TradeJournal.Domain.Auditing
+@* An audit action as a coloured chip: creates green, updates blue, deletes red, sign-ins neutral, failed sign-ins amber. *@
+<MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@ColorOf(Action)" Class="ma-0" data-testid="audit-action">@Text(Action)</MudChip>
+
+@code {
+    [Parameter]
+    public AuditAction Action { get; set; }
+
+    internal static Color ColorOf(AuditAction action) => action switch
+    {
+        AuditAction.Create or AuditAction.Restore => Color.Success,
+        AuditAction.Update or AuditAction.SettingChanged => Color.Primary,
+        AuditAction.Delete => Color.Error,
+        AuditAction.LoginFailed => Color.Warning,
+        AuditAction.RoleAdded or AuditAction.RoleRemoved => Color.Info,
+        _ => Color.Default,
+    };
+
+    internal static string Text(AuditAction action) => action switch
+    {
+        AuditAction.LoginFailed => "Failed login",
+        AuditAction.RoleAdded => "Role added",
+        AuditAction.RoleRemoved => "Role removed",
+        AuditAction.SettingChanged => "Setting changed",
+        _ => action.ToString(),
+    };
+}

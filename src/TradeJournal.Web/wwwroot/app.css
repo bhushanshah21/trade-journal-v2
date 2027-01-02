@@ -1,17 +1,35 @@
+/* ==== TradeJournal styles ====
+   Theme colours come from MudBlazor's --mud-palette-* variables (Components/Layout/AppTheme.cs); never a raw colour here
+   except in the error boundary's icon. docs/plans/ui-restyle.md. */
+
+/* ---- Font: Inter, self-hosted (SIL Open Font License, wwwroot/fonts/Inter-OFL.txt) ---- */
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('fonts/inter-latin-wght-normal.woff2') format('woff2-variations'), url('fonts/inter-latin-wght-normal.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0300-0304, U+0308-030A, U+0323, U+0327, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations'), url('fonts/inter-latin-ext-wght-normal.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+html, body {
+    background-color: var(--mud-palette-background);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
 h1:focus {
     outline: none;
-}
-
-.valid.modified:not([type=checkbox]) {
-    outline: 1px solid #26b050;
-}
-
-.invalid {
-    outline: 1px solid #e50000;
-}
-
-.validation-message {
-    color: #e50000;
 }
 
 .blazor-error-boundary {
@@ -24,28 +42,11 @@ h1:focus {
         content: "An error has occurred."
     }
 
-.darker-border-checkbox.form-check-input {
-    border-color: #929292;
-}
-
-.form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
-    color: var(--bs-secondary-color);
-    text-align: end;
-}
-
-.form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
-    text-align: start;
-}
 .audit-json pre {
     margin: 0;
     white-space: pre-wrap;
     word-break: break-word;
     font-size: 0.8rem;
-}
-
-/* Deleted portfolios shown with "Show deleted" */
-.portfolio-deleted td {
-    color: var(--mud-palette-text-disabled);
 }
 
 /* ---- UI fixes (docs/plans/ui-fixes.md) ---- */
@@ -161,4 +162,1080 @@ h1:focus {
         background-color: var(--mud-palette-surface);
         box-shadow: 1px 0 0 var(--mud-palette-table-lines);
     }
+}
+
+
+/* ==== ui-restyle (docs/plans/ui-restyle.md) ==== */
+
+/* ---- Numbers line up: tabular figures in tables, tiles and any .tj-num ---- */
+.mud-table, .mud-simple-table, .mud-data-grid, .tj-num, .tj-tile-value, .tj-pnl, .journal-figures, .tj-figures {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- Focus: a visible 2px ring on everything a keyboard can reach, never removed ---- */
+:focus-visible {
+    outline: 2px solid var(--mud-palette-primary) !important;
+    outline-offset: 2px;
+}
+
+.mud-input-control :focus-visible,
+.mud-input-slot:focus-visible {
+    outline-offset: 0;
+}
+
+/* ---- Motion: short transitions, none when the device asks for reduced motion ---- */
+a, button, .mud-button-root, .mud-nav-link, .mud-chip, .tj-card-link, .tj-tile {
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        transition-duration: 0s !important;
+        transition-delay: 0s !important;
+        animation-duration: 0s !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* ---- Thin themed scrollbars inside tables and the drawer ---- */
+.mud-table-container, .table-scroll, .mud-drawer-content, .tj-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--mud-palette-lines-inputs) transparent;
+}
+
+.mud-table-container::-webkit-scrollbar, .table-scroll::-webkit-scrollbar, .mud-drawer-content::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+}
+
+.mud-table-container::-webkit-scrollbar-thumb, .table-scroll::-webkit-scrollbar-thumb, .mud-drawer-content::-webkit-scrollbar-thumb {
+    background-color: var(--mud-palette-lines-inputs);
+    border-radius: 8px;
+}
+
+/* ---- Profit, loss and neutral text ---- */
+.tj-profit { color: var(--mud-palette-success); }
+.tj-loss { color: var(--mud-palette-error); }
+.tj-neutral { color: var(--mud-palette-text-primary); }
+.tj-muted { color: var(--mud-palette-text-secondary); }
+.tj-warning-text { color: var(--mud-palette-warning); }
+
+.tj-pnl {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+.tj-pnl .mud-icon-root {
+    font-size: 1.05em;
+    width: 1.05em;
+    height: 1.05em;
+}
+
+.tj-hidden {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--mud-palette-text-secondary);
+    white-space: nowrap;
+}
+
+.tj-hidden .mud-icon-root {
+    font-size: 1em;
+    width: 1em;
+    height: 1em;
+}
+
+/* ---- Surfaces: flat cards with a thin border; only menus, popovers and dialogs keep a soft shadow ---- */
+.mud-paper:not(.mud-popover):not(.mud-dialog):not(.mud-snackbar):not(.mud-appbar):not(.mud-drawer):not(.mud-picker-paper) {
+    box-shadow: none;
+}
+
+.mud-paper.mud-elevation-1, .mud-paper.mud-elevation-2, .mud-card, .mud-table.mud-elevation-1, .mud-data-grid.mud-elevation-1,
+.mud-tabs.mud-elevation-1, .tj-card {
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 10px;
+    background-color: var(--mud-palette-surface);
+}
+
+.mud-dialog {
+    border-radius: 10px;
+    box-shadow: 0 16px 48px rgba(2, 6, 23, 0.24);
+}
+
+.mud-popover {
+    border: 1px solid var(--mud-palette-lines-default);
+    box-shadow: 0 8px 24px rgba(2, 6, 23, 0.14);
+}
+
+/* ---- App shell ---- */
+.mud-appbar.tj-appbar {
+    background-color: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+    box-shadow: none;
+}
+
+.tj-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--mud-palette-text-primary);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 1rem;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+}
+
+.tj-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background-color: var(--mud-palette-primary);
+    color: var(--mud-palette-primary-text);
+    flex: 0 0 auto;
+}
+
+.tj-logo svg {
+    width: 18px;
+    height: 18px;
+}
+
+.mud-drawer.tj-drawer {
+    border-right: 1px solid var(--mud-palette-lines-default);
+    box-shadow: none;
+}
+
+.tj-nav {
+    padding: 8px;
+}
+
+.tj-nav-section {
+    display: block;
+    padding: 16px 12px 4px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--mud-palette-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tj-nav .mud-nav-link {
+    border-radius: 8px;
+    min-height: 40px;
+    padding: 8px 12px;
+    margin: 1px 0;
+    color: var(--mud-palette-drawer-text);
+}
+
+.tj-nav .mud-nav-link .mud-nav-link-icon {
+    color: var(--mud-palette-drawer-icon);
+}
+
+.tj-nav .mud-nav-link.active:not(.mud-nav-link-disabled) {
+    background-color: rgba(var(--mud-palette-primary-rgb), 0.12);
+    color: var(--mud-palette-primary);
+    font-weight: 600;
+}
+
+.tj-nav .mud-nav-link.active .mud-nav-link-icon {
+    color: var(--mud-palette-primary);
+}
+
+/* Collapsed to icons: section titles become thin dividers, labels go. */
+.mud-drawer--closed.mud-drawer-mini .tj-nav-section {
+    height: 1px;
+    padding: 0;
+    margin: 12px 8px;
+    background-color: var(--mud-palette-lines-default);
+    color: transparent;
+}
+
+.mud-drawer--closed.mud-drawer-mini .tj-nav .mud-nav-link {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.mud-drawer--closed.mud-drawer-mini .tj-nav .mud-nav-link-text {
+    display: none;
+}
+
+.mud-drawer--closed.mud-drawer-mini .tj-nav .mud-nav-link .mud-nav-link-icon {
+    margin: 0;
+}
+
+.tj-drawer-footer {
+    padding: 8px;
+    border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+.tj-content {
+    padding-top: 24px;
+    padding-bottom: 32px;
+}
+
+@media (max-width: 599.98px) {
+    .tj-content {
+        padding-top: 16px;
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+}
+
+.tj-hidden-chip.mud-chip {
+    margin: 0;
+}
+
+.tj-user-button .mud-button-label {
+    gap: 4px;
+}
+
+/* ---- Page header ---- */
+.tj-page-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.tj-page-header-text {
+    min-width: 0;
+    flex: 1 1 280px;
+}
+
+.tj-page-title {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.tj-page-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.tj-page-subtitle {
+    margin-top: 2px;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.875rem;
+}
+
+.tj-breadcrumbs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 4px;
+    font-size: 0.8125rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.tj-breadcrumbs a {
+    color: var(--mud-palette-text-secondary);
+    text-decoration: none;
+}
+
+.tj-breadcrumbs a:hover {
+    color: var(--mud-palette-primary);
+    text-decoration: underline;
+}
+
+.tj-page-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@media (max-width: 599.98px) {
+    .tj-page-header {
+        flex-direction: column;
+        align-items: stretch;
+        margin-bottom: 16px;
+    }
+
+    .tj-page-header-text {
+        flex-basis: auto;
+    }
+
+    .tj-page-title {
+        font-size: 1.25rem;
+    }
+}
+
+/* ---- Section card ---- */
+.tj-section {
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.tj-section.tj-section-dense {
+    padding: 12px;
+}
+
+.tj-section.tj-section-flush {
+    padding: 0;
+}
+
+.tj-section.tj-section-flush > .tj-section-head {
+    padding: 12px 16px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.tj-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+.tj-section-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0;
+}
+
+.tj-section-subtitle {
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.8125rem;
+}
+
+/* ---- Stat tiles ---- */
+.tj-tile-group {
+    margin-bottom: 16px;
+}
+
+.tj-tile-group-title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--mud-palette-text-secondary);
+    margin: 0 0 8px;
+}
+
+.tj-tile-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.tj-tile-grid.tj-tile-grid-auto {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+@media (max-width: 959.98px) {
+    .tj-tile-grid, .tj-tile-grid.tj-tile-grid-auto {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.tj-tile-groups {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 16px;
+}
+
+/* Side by side only when each group still has room for four readable tiles. */
+@media (min-width: 1680px) {
+    .tj-tile-groups {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.tj-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 10px;
+    background-color: var(--mud-palette-surface);
+    color: inherit;
+    text-decoration: none;
+}
+
+a.tj-tile:hover {
+    border-color: var(--mud-palette-primary);
+}
+
+.tj-tile-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--mud-palette-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tj-tile-label .mud-icon-root {
+    font-size: 1rem;
+    width: 1rem;
+    height: 1rem;
+}
+
+.tj-tile-value {
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+}
+
+.tj-tile-large .tj-tile-value {
+    font-size: 1.375rem;
+}
+
+.tj-tile-value .tj-pnl {
+    flex-wrap: wrap;
+    white-space: normal;
+}
+
+.tj-tile-secondary {
+    font-size: 0.75rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.tj-tile-value .tj-hidden {
+    font-size: 1rem;
+    font-weight: 500;
+}
+
+/* ---- Status and label chips ---- */
+.mud-chip.mud-chip-size-small {
+    font-size: 0.75rem;
+    font-weight: 500;
+    height: 24px;
+    border-radius: 6px;
+}
+
+.tj-chips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.tj-chips .mud-chip {
+    margin: 0;
+}
+
+.tj-direction {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.tj-direction .mud-icon-root {
+    font-size: 1rem;
+    width: 1rem;
+    height: 1rem;
+}
+
+/* ---- Empty states ---- */
+.tj-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+    padding: 40px 24px;
+}
+
+.tj-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background-color: rgba(var(--mud-palette-primary-rgb), 0.1);
+    color: var(--mud-palette-primary);
+    margin-bottom: 4px;
+}
+
+.tj-empty-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0;
+}
+
+.tj-empty-text {
+    color: var(--mud-palette-text-secondary);
+    max-width: 440px;
+    margin: 0 0 8px;
+}
+
+/* ---- Tables: dense, flat, sticky header, hover, right-aligned numbers ---- */
+.mud-table .mud-table-head .mud-table-cell,
+.mud-simple-table table thead th {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--mud-palette-text-secondary);
+    background-color: var(--mud-palette-surface);
+    white-space: nowrap;
+}
+
+.mud-table .mud-table-body .mud-table-cell,
+.mud-simple-table table tbody td {
+    font-size: 0.8125rem;
+}
+
+.mud-table-dense .mud-table-row .mud-table-cell,
+.mud-simple-table.mud-table-dense table td {
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.mud-table-dense .mud-table-row {
+    height: 44px;
+}
+
+.tj-sticky-head .mud-table-container {
+    max-height: calc(100vh - 220px);
+}
+
+.tj-sticky-head .mud-table-head .mud-table-cell {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+.tj-symbol {
+    font-weight: 600;
+}
+
+.tj-symbol-sub {
+    display: block;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.75rem;
+    font-weight: 400;
+}
+
+.mud-data-grid .mud-table-pagination, .mud-table-pagination {
+    border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+/* ---- Stacked rows on phones (trades list, audit trail) ---- */
+.tj-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.tj-row {
+    display: block;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+    color: inherit;
+    text-decoration: none;
+}
+
+.tj-row:last-child {
+    border-bottom: none;
+}
+
+a.tj-row:hover {
+    background-color: var(--mud-palette-table-hover);
+}
+
+.tj-row-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+
+.tj-row-line + .tj-row-line {
+    margin-top: 4px;
+    font-size: 0.75rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.tj-row-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.tj-row-main {
+    flex-wrap: wrap;
+    row-gap: 2px;
+}
+
+.tj-row-line > span:first-child {
+    min-width: 0;
+}
+
+.tj-row-line + .tj-row-line > span:last-child {
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.tj-row-figures {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    white-space: nowrap;
+}
+
+/* Lists show a table from tablet width up, stacked rows below it. */
+.tj-only-phone { display: none; }
+
+/* Avg exit is the first column to go when the trades table gets tight. */
+@media (max-width: 1599.98px) {
+    .tj-trades-grid .tj-col-wide {
+        display: none;
+    }
+}
+
+@media (max-width: 599.98px) {
+    .tj-only-phone { display: block; }
+    .tj-hide-phone { display: none !important; }
+}
+
+/* ---- Filter panel ---- */
+.tj-filter-panel {
+    padding: 12px 16px;
+    margin-bottom: 16px;
+}
+
+.tj-filter-active {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.tj-filter-active .mud-chip {
+    margin: 0;
+}
+
+.tj-filter-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+.tj-filter-views {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.8125rem;
+}
+
+/* ---- Tabs: sentence case, a line under the active one ---- */
+.mud-tabs .mud-tab {
+    text-transform: none;
+    font-weight: 500;
+    letter-spacing: normal;
+    min-height: 44px;
+}
+
+.mud-tabs.tj-tabs .mud-tabs-tabbar {
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+    background-color: transparent;
+}
+
+/* ---- Dialogs ---- */
+.mud-dialog .mud-dialog-title {
+    font-weight: 600;
+    font-size: 1.0625rem;
+}
+
+.mud-dialog .mud-dialog-actions {
+    gap: 8px;
+    padding: 12px 16px 16px;
+}
+
+.tj-preview {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background-color: rgba(var(--mud-palette-primary-rgb), 0.08);
+    border: 1px solid rgba(var(--mud-palette-primary-rgb), 0.24);
+}
+
+@media (max-width: 599.98px) {
+    .mud-dialog-container .mud-dialog {
+        max-width: 100% !important;
+        width: 100% !important;
+        min-height: 100%;
+        max-height: 100%;
+        margin: 0 !important;
+        border-radius: 0;
+    }
+
+    .mud-dialog-container {
+        padding: 0 !important;
+    }
+}
+
+/* ---- Forms: the error summary, a sticky action bar ---- */
+.tj-error-summary ul {
+    margin: 4px 0 0;
+    padding-left: 20px;
+}
+
+.tj-error-summary a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.tj-action-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 10px;
+    background-color: var(--mud-palette-surface);
+}
+
+/* ---- Cards (portfolios) ---- */
+.tj-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+}
+
+.tj-card {
+    padding: 16px;
+    min-width: 0;
+}
+
+.tj-card.tj-card-deleted {
+    opacity: 0.65;
+}
+
+.tj-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tj-figures {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 12px;
+    row-gap: 4px;
+    font-size: 0.8125rem;
+    margin-top: 12px;
+}
+
+.tj-figures > span {
+    color: var(--mud-palette-text-secondary);
+}
+
+.tj-figures > strong {
+    font-weight: 500;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+/* ---- Journal ---- */
+.tj-day-header {
+    position: sticky;
+    top: var(--mud-appbar-height);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 16px 0 8px;
+    padding: 8px 4px;
+    background-color: var(--mud-palette-background);
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.tj-day-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    margin: 0;
+}
+
+.tj-day-totals {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 0.8125rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+/* ---- Screenshots thumbnail grid ---- */
+.tj-thumbs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+}
+
+/* ---- Sign-in pages ---- */
+.tj-auth {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 16px;
+    background-color: var(--mud-palette-background);
+}
+
+.tj-auth-brand {
+    margin-bottom: 20px;
+}
+
+.tj-auth-card {
+    width: 100%;
+    max-width: 400px;
+    padding: 28px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 12px;
+    background-color: var(--mud-palette-surface);
+}
+
+.tj-auth-card.tj-auth-wide {
+    max-width: 480px;
+}
+
+@media (max-width: 599.98px) {
+    .tj-auth {
+        justify-content: flex-start;
+        padding: 24px 16px;
+    }
+
+    .tj-auth-card {
+        padding: 20px;
+    }
+}
+
+.tj-auth-title {
+    font-size: 1.375rem;
+    font-weight: 600;
+    margin: 0 0 4px;
+}
+
+.tj-auth-subtitle {
+    color: var(--mud-palette-text-secondary);
+    margin: 0 0 20px;
+}
+
+/* ---- Snackbars: bottom right on wide screens, bottom centre on phones ---- */
+@media (max-width: 599.98px) {
+    .mud-snackbar-location-bottom-right {
+        right: 50% !important;
+        transform: translateX(50%);
+        width: calc(100% - 32px);
+        max-width: 480px;
+    }
+}
+
+/* ---- Touch screens: 44px targets below 960px ---- */
+@media (max-width: 959.98px) {
+    .mud-button-root.mud-button, .mud-icon-button, .mud-toggle-item, .mud-nav-link, .tj-touch {
+        min-height: 44px;
+    }
+
+    .mud-icon-button {
+        min-width: 44px;
+    }
+
+    .mud-chip.mud-clickable, .mud-chip:has(.mud-chip-close-button) {
+        min-height: 44px;
+    }
+
+    .mud-input-control.mud-input-outlined-with-label .mud-input.mud-input-outlined,
+    .mud-select .mud-input.mud-input-outlined {
+        min-height: 44px;
+    }
+}
+
+/* ---- Charts: theme colours, light grid lines, muted axis labels ---- */
+.mud-chart .mud-charts-gridlines-yaxis path,
+.mud-chart .mud-charts-gridlines-xaxis path,
+.mud-chart .mud-charts-gridlines-yaxis line,
+.mud-chart .mud-charts-gridlines-xaxis line {
+    stroke: var(--mud-palette-lines-default) !important;
+}
+
+.mud-chart .mud-charts-yaxis text,
+.mud-chart .mud-charts-xaxis text {
+    fill: var(--mud-palette-text-secondary) !important;
+    font-size: 11px;
+}
+
+.mud-chart .mud-chart-legend-item .mud-typography {
+    color: var(--mud-palette-text-secondary);
+}
+
+/* Text for screen readers only. */
+.tj-sr-only {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* More filters fold away without leaving the page, so their values and links stay as they are. */
+.tj-more-filters:not(.tj-more-open) {
+    display: none;
+}
+
+/* Trades list: the toolbar carries the phone rows, the table the rest. */
+.tj-trades-grid .mud-table-toolbar {
+    display: none;
+}
+
+@media (max-width: 599.98px) {
+    .tj-trades-grid .mud-table-toolbar {
+        display: block;
+        height: auto;
+        padding: 0;
+    }
+
+    .tj-trades-grid .mud-table-toolbar .mud-toolbar {
+        display: block;
+        height: auto;
+        min-height: 0;
+        padding: 0;
+    }
+
+    .tj-trades-grid .mud-table-container {
+        display: none !important;
+    }
+}
+
+.tj-icon-inline {
+    vertical-align: middle;
+}
+
+.mud-data-grid.tj-card {
+    overflow: hidden;
+}
+
+/* The list scrolls inside its card with the header row kept in view. */
+.tj-trades-grid .mud-table-container {
+    max-height: calc(100vh - 240px);
+}
+
+/* The page title takes focus after navigation for screen readers; it isn't a keyboard stop, so it shows no ring. */
+h1[tabindex="-1"]:focus,
+h1[tabindex="-1"]:focus-visible {
+    outline: none !important;
+}
+
+/* Fill sides: buy in blue, sell in amber, with the word always there. */
+.tj-side {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.tj-side-buy {
+    color: var(--mud-palette-primary);
+    background-color: rgba(var(--mud-palette-primary-rgb), 0.1);
+}
+
+.tj-side-sell {
+    color: var(--mud-palette-warning);
+    background-color: rgba(var(--mud-palette-warning-rgb), 0.12);
+}
+
+.tj-strong {
+    font-weight: 600;
+}
+
+.compact-table td.num, .compact-table th.num {
+    text-align: right;
+}
+
+@media (min-width: 960px) {
+    .tj-sticky-side {
+        position: sticky;
+        top: calc(var(--mud-appbar-height) + 16px);
+    }
+}
+
+.tj-notes {
+    white-space: pre-line;
+    color: var(--mud-palette-text-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.journal-figures .tj-pnl {
+    justify-content: flex-end;
+}
+
+/* A stacked row that opens something (audit trail on a phone). */
+.tj-row-button {
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+    font: inherit;
+    cursor: pointer;
+}
+
+.tj-row-button:hover {
+    background-color: var(--mud-palette-table-hover);
+}
+
+.audit-json {
+    background-color: var(--mud-palette-background);
+    max-height: 420px;
+    overflow: auto;
+}
+
+.audit-json pre {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }

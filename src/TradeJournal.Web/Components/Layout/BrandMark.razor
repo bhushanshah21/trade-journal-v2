@@ -1,0 +1,24 @@
+@* The logo mark and app name. *@
+<a href="/" class="tj-brand @Class" aria-label="TradeJournal home" data-testid="brand">
+    <span class="tj-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 17 9 11 13 15 21 7" />
+            <polyline points="15 7 21 7 21 13" />
+        </svg>
+    </span>
+    @if (ShowName)
+    {
+        <span class="@NameClass">TradeJournal</span>
+    }
+</a>
+
+@code {
+    [Parameter]
+    public bool ShowName { get; set; } = true;
+
+    [Parameter]
+    public string? NameClass { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+}
